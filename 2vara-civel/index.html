@@ -7333,6 +7333,7 @@
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-mono font-semibold text-gray-800">${escapeHtml(item.numero)}</span>
+                                    ${item.status === 'pendente' ? gabBotaoMinutar(item.numero, 'parados') : ''}
                                     ${badgeStatus[item.status]}
                                     <span class="px-2 py-1 rounded text-xs font-medium ${ACOMP_FAIXA_CORES[item.faixa]?.chip || 'bg-gray-100 text-gray-700'}">${item.faixa}</span>
                                     ${badgeTipo[item.tipo] || ''}
@@ -7954,6 +7955,7 @@
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-mono font-semibold text-gray-800">${escapeHtml(item.numero)}</span>
+                                    ${item.status === 'pendente' ? gabBotaoMinutar(item.numero, 'meta2') : ''}
                                     ${badgeStatus[item.status]}
                                     ${meta2Antigo(item) ? '<span class="px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-800" title="Distribuído até 2011: a Meta 2 exige o julgamento de 100% destes">15+ anos · 100%</span>' : ''}
                                     ${FAIXA_PARADOS_POR_CHAVE[item.chave] ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[FAIXA_PARADOS_POR_CHAVE[item.chave]] || {}).chip || 'bg-gray-100 text-gray-700'}">⏱ Parado ${FAIXA_PARADOS_POR_CHAVE[item.chave]}</span>` : ''}
@@ -8603,6 +8605,7 @@
                 gabErroLeitura = '';
                 for (const id of [...gab.sel]) if (!gabProcessos[id]) gab.sel.delete(id);
                 gabAtualizar();
+                gabRedesenharListas();
                 gabAgendarConciliacao();
             }, (error) => {
                 gabErroLeitura = descreverErroGravacao(error);
@@ -8612,6 +8615,7 @@
             database.ref('gabinete/sistema').on('value', (snapshot) => {
                 gabSistema = snapshot.val() || {};
                 gabAtualizar();
+                gabRedesenharListas();
             }, (error) => log('Erro ao ler gabinete/sistema', error));
             setInterval(() => { if (currentView === 'gabinete') gabRenderTopo(); }, 60000);
         }
@@ -8923,6 +8927,94 @@
             } finally {
                 encerrarGravacao('gab-gatilho');
             }
+        }
+
+        // ---------- minutar direto das listas (01/12/2026, pedido do juiz) ----------
+        // Botão ao lado do número nas listas de Parados, Meta 2 e Plano CGJ: põe o processo na fila da
+        // esteira, como o lote da aba Gabinete (com a reanálise do zero se ele já constava do painel), e
+        // ativa o executor. É o clique do juiz que pede a execução; nada é rearmado depois.
+        function gabCardsDoNumero(numero) {
+            const chave = normalizarNumeroCNJ(numero);
+            return gabDocs().filter(p => normalizarNumeroCNJ(p.numero) === chave);
+        }
+        function gabMateriaPelaClasse(classe) {
+            const c = String(classe || '').toLowerCase();
+            if (/invent|arrolamento|alvar[aá] judicial|sucess/.test(c)) return 'sucessoes';
+            if (/aliment|div[oó]rcio|guarda|uni[aã]o est|fam[ií]lia|investiga[cç][aã]o de paternidade|curatela|interdi/.test(c)) return 'familia';
+            if (/cumprimento de senten|execu[cç][aã]o de t[ií]tulo|execu[cç][aã]o/.test(c)) return 'execucao';
+            if (/possess|reintegra|manuten[cç][aã]o de posse|usucapi|imiss/.test(c)) return 'possessorias';
+            if (/mandado de seguran|fazenda/.test(c)) return 'fazenda';
+            return 'civel';
+        }
+        // contexto que vai nas orientações ao Claude: de onde veio o pedido e há quanto tempo o processo está parado
+        function gabContextoNumero(numero, origem) {
+            const chave = normalizarNumeroCNJ(numero);
+            const it180 = (typeof getStatusMeta180 === 'function' ? getStatusMeta180() : []).find(i => i.chave === chave);
+            const itM2 = (typeof PROCESSOS_META2 !== 'undefined' ? PROCESSOS_META2 : []).find(i => i.chave === chave);
+            const rot = { parados: 'lista de processos parados', meta2: 'lista da Meta 2', plano: 'aba Plano CGJ' }[origem] || 'sistema';
+            const partes = [`Pedido pelo juiz a partir da ${rot}.`];
+            if (it180) partes.push(`Parado há ${diasParadoMeta180(it180.ultimaMov)} dias (última movimentação em ${formatarDataBrasilia(it180.ultimaMov)}; local: ${it180.local || 'não informado'}).`);
+            if (CHAVES_META2_A_JULGAR.has(chave)) partes.push('Processo da Meta 2 do CNJ ainda sem julgamento.');
+            if (it180 && it180.local === 'Cartório') partes.push('Na lista da Corregedoria ele está no Cartório: veja se há ato do gabinete a praticar antes de minutar.');
+            return { classe: (it180 && it180.classe) || (itM2 && itM2.classe) || '', notas: partes.join(' ') };
+        }
+        function gabBotaoMinutar(numero, origem) {
+            if (!currentUser?.isJuiz || !gabCarregado) return '';
+            const cards = gabCardsDoNumero(numero);
+            if (cards.some(p => p.execStatus === 'executando')) return `<span class="no-print">${gabPill('⚙️ executando', 'run', 'O executor está trabalhando neste processo agora')}</span>`;
+            const naFila = cards.some(p => p.execStatus === 'fila');
+            if (naFila && gabGatilhoAtivo()) return `<span class="no-print">${gabPill('⏳ na fila', 'warn', 'Na fila da esteira; o executor já foi ativado')}</span>`;
+            const chave = normalizarNumeroCNJ(numero);
+            const rotulo = naFila ? '⏳ na fila · ativar' : '🤖 Minutar';
+            const titulo = naFila ? 'Já está na fila da esteira: ativa o executor' : 'Põe na fila da aba Gabinete e ativa o executor (o Claude baixa os autos, faz a FIRAC+ e a minuta)';
+            return `<button type="button" onclick="gabMinutarNumero('${escapeAttr(numero)}', '${escapeAttr(origem)}')" data-gravacao="gab-minutar-${escapeAttr(chave)}" title="${escapeAttr(titulo)}" class="no-print px-2 py-0.5 rounded text-xs font-medium ${naFila ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-cyan-700 text-white hover:bg-cyan-800'}">${rotulo}</button>`;
+        }
+        async function gabMinutarNumero(numero, origem) {
+            if (!currentUser?.isJuiz || !database) return;
+            if (!gabCarregado) { showNotification('A esteira do gabinete ainda está carregando. Tente de novo em instantes.', 'info'); return; }
+            const r = validarCNJ(numero);
+            if (!r.ok) { showNotification(`Número inválido (${r.motivo}).`, 'warning'); return; }
+            const num = r.formatado, chave = normalizarNumeroCNJ(num);
+            const trava = 'gab-minutar-' + chave;
+            if (!iniciarGravacao(trava)) return;
+            try {
+                const cards = gabCardsDoNumero(num);
+                if (cards.some(p => p.execStatus === 'executando')) { showNotification('O executor já está trabalhando neste processo.', 'info'); return; }
+                if (!cards.some(p => p.execStatus === 'fila')) {
+                    const ctx = gabContextoNumero(num, origem);
+                    const agora = new Date().toISOString();
+                    const p = { ...gabVazio(), numero: num, classe: ctx.classe, especie: 'auto', materia: gabMateriaPelaClasse(ctx.classe),
+                        meta2: CHAVES_META2_A_JULGAR.has(chave), notas: ctx.notas };
+                    const reusa = cards.find(gabReaproveitavel);
+                    const pedido = cards.length ? gabPedidoReanalise(p, '') : gabPedidoExec(p, '');
+                    if (reusa) {
+                        await gabRef(reusa.id).update({ ...p, ...pedido, etapa: 'fila', atoGerado: '', voltar: '', voltarNota: '', voltarEm: '', arquivado: null,
+                            atualizadoEm: agora, minutaAnterior: reusa.exec?.arquivo || reusa.minutaAnterior || '', lancarStatus: '' });
+                    } else {
+                        await database.ref('gabinete/processos').push().set({ ...p, ...pedido, origem: { tipo: origem === 'meta2' ? 'meta2' : 'lista', pedidoBalcaoId: '' },
+                            exemplo: false, criadoEm: agora, atualizadoEm: agora });
+                    }
+                }
+                const ativou = await gabPedirExecutor();
+                showNotification(`${num} na fila da aba Gabinete · ${ativou ? 'executor ativado: começa em até 5 minutos' : 'já havia um pedido ao executor, que vai atendê-lo'}.`, 'success');
+            } catch (e) {
+                avisarFalhaGravacao(e, 'Não foi possível pôr o processo na fila');
+            } finally {
+                encerrarGravacao(trava);
+            }
+        }
+        // a situação do botão (na fila, executando) muda com a esteira: redesenha a lista aberta
+        let gabRedesenhoListas = null;
+        function gabRedesenharListas() {
+            if (!['meta180', 'meta2', 'planocgj'].includes(currentView)) return;
+            clearTimeout(gabRedesenhoListas);
+            gabRedesenhoListas = setTimeout(() => {
+                const foco = document.activeElement;
+                if (foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName)) return; // não atrapalha quem digita
+                if (currentView === 'meta180') renderListaMeta180();
+                else if (currentView === 'meta2') renderListaMeta2P();
+                else if (currentView === 'planocgj') renderPlanoCgj();
+            }, 400);
         }
 
         // ---------- utilidades de tela ----------
@@ -10334,7 +10426,7 @@
                 const marca = (i.localKey === 'cartorio' || i.localKey === 'semLocal')
                     ? `<label class="text-xs text-gray-600 whitespace-nowrap no-print"><input type="checkbox" ${i.marca?.feito ? 'checked' : ''} onchange="planoMarcarCartorio('${i.chave}', this.checked)"> ${i.localKey === 'semLocal' ? 'regularizado' : 'cumprido'}</label>${i.marca?.feito ? `<div class="text-xs text-gray-400">${planoFmtData(i.marca.data)} · ${escapeHtml(i.marca.por || '')}</div>` : ''}`
                     : (i.minutaRef ? `<div class="text-xs text-gray-500">${escapeHtml(i.minutaRef.tipoMinuta || '')} · ${escapeHtml(i.minutaRef.assessorNome || '')}</div>` : '');
-                return `<tr class="border-t border-gray-100 align-top"><td class="py-1.5 pr-3 font-mono text-xs">${escapeHtml(i.numero)}${CHAVES_META2_A_JULGAR.has(i.chave) ? ' <span class="px-1.5 py-0.5 rounded text-xs bg-purple-100 text-purple-800 font-sans">Meta 2</span>' : ''}${obs?.texto ? `<div class="font-sans text-xs text-gray-600 bg-cyan-50 rounded px-1 mt-1 max-w-xs">💬 ${escapeHtml(obs.texto)}</div>` : ''}</td>
+                return `<tr class="border-t border-gray-100 align-top"><td class="py-1.5 pr-3 font-mono text-xs">${escapeHtml(i.numero)}${!i.resolvido && i.status === 'pendente' ? ' ' + gabBotaoMinutar(i.numero, 'plano') : ''}${CHAVES_META2_A_JULGAR.has(i.chave) ? ' <span class="px-1.5 py-0.5 rounded text-xs bg-purple-100 text-purple-800 font-sans">Meta 2</span>' : ''}${obs?.texto ? `<div class="font-sans text-xs text-gray-600 bg-cyan-50 rounded px-1 mt-1 max-w-xs">💬 ${escapeHtml(obs.texto)}</div>` : ''}</td>
                     <td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(i.classe || '')}</td>
                     <td class="py-1.5 pr-3 text-xs">${i.dias} dias</td><td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(i.tipo || '')}</td>
                     <td class="py-1.5 pr-3">${st}</td><td class="py-1.5">${marca}${botoes}</td></tr>`;
