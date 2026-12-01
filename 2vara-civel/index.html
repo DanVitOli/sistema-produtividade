@@ -2942,7 +2942,7 @@
             calendario: 'Calendário',
             relatorios: 'Relatórios',
             metas: 'Acompanhamento de Metas',
-            meta180: 'Processos Parados — 180/120/100',
+            meta180: 'Processos Parados — 180 a 60 dias',
             meta2: 'Meta 2 — Julgamento de Antigos',
             acervo: 'Acervo do Gabinete',
             gabinete: 'Gabinete',
@@ -2982,7 +2982,7 @@
             html += itemNav('historico', 'Histórico');
 
             html += '<div class="grupo">Metas</div>';
-            html += itemNav('meta180', '180/120/100');
+            html += itemNav('meta180', 'Parados (180 a 60)');
             html += itemNav('meta2', 'Meta 2');
             html += itemNav('planocgj', 'Plano CGJ');
             if (currentUser.isJuiz) {
@@ -6452,11 +6452,15 @@
 
         const ACOMP_REFERENCIA = '11/2026';
         // Ordem de prioridade das faixas (mais parado primeiro)
-        const ACOMP_FAIXAS = ['+180 dias', '+120 dias', '+100 dias'];
+        // 01/12/2026: faixas de 90 e de 60 dias. O painel da Corregedoria só exporta +180, +120, +100 e +60;
+        // a de 90 dias é calculada aqui pela data da última movimentação dos processos da carga de +60.
+        const ACOMP_FAIXAS = ['+180 dias', '+120 dias', '+100 dias', '+90 dias', '+60 dias'];
         const ACOMP_FAIXA_CORES = {
             '+180 dias': { chip: 'bg-red-100 text-red-800', ativa: 'bg-red-600 text-white', num: 'text-red-700' },
             '+120 dias': { chip: 'bg-orange-100 text-orange-800', ativa: 'bg-orange-500 text-white', num: 'text-orange-700' },
-            '+100 dias': { chip: 'bg-amber-100 text-amber-800', ativa: 'bg-amber-500 text-white', num: 'text-amber-700' }
+            '+100 dias': { chip: 'bg-amber-100 text-amber-800', ativa: 'bg-amber-500 text-white', num: 'text-amber-700' },
+            '+90 dias': { chip: 'bg-yellow-100 text-yellow-800', ativa: 'bg-yellow-500 text-white', num: 'text-yellow-700' },
+            '+60 dias': { chip: 'bg-lime-100 text-lime-800', ativa: 'bg-lime-600 text-white', num: 'text-lime-700' }
         };
 
         const PROCESSOS_ACOMPANHAMENTO = [
@@ -6664,7 +6668,7 @@
             // da planilha fica guardada como referência (faixaPlanilha).
             const dias = diasParadoMeta180(p.ultimaMov);
             const faixaDinamica = p.ultimaMov && dias > 0
-                ? (dias >= 180 ? '+180 dias' : dias >= 120 ? '+120 dias' : '+100 dias')
+                ? (dias >= 180 ? '+180 dias' : dias >= 120 ? '+120 dias' : dias >= 100 ? '+100 dias' : dias >= 90 ? '+90 dias' : '+60 dias')
                 : p.faixa;
             return {
                 ...p,
@@ -6969,7 +6973,7 @@
                             <div class="flex items-center">
                                 <i data-lucide="flag" class="h-6 w-6 text-cyan-600 mr-2"></i>
                                 <div>
-                                    <h2 class="text-xl font-semibold text-gray-800">Processos Parados — 180/120/100 dias</h2>
+                                    <h2 class="text-xl font-semibold text-gray-800">Processos Parados — 180, 120, 100, 90 e 60 dias</h2>
                                     <p class="text-sm text-gray-600">Processos sem movimentação (lista da Corregedoria, referência ${ACOMP_REFERENCIA})</p>
                                 </div>
                             </div>
@@ -7138,7 +7142,7 @@
 
             const busca = normalizarNumeroCNJ(meta180Filtros.busca);
             const ordem = { pendente: 0, minutado: 1, cumprido: 2 };
-            const ordemFaixa = { '+180 dias': 0, '+120 dias': 1, '+100 dias': 2 };
+            const ordemFaixa = { '+180 dias': 0, '+120 dias': 1, '+100 dias': 2, '+90 dias': 3, '+60 dias': 4 };
             const filtrados = itens.filter(item => {
                 if (meta180Filtros.status && item.status !== meta180Filtros.status) return false;
                 if (meta180Filtros.tipo && item.tipo !== meta180Filtros.tipo) return false;
@@ -9972,7 +9976,7 @@
                 const local = p.local === 'Cartório' ? 'cartorio' : p.local === 'Gabinete' ? 'gabinete' : 'semLocal';
                 const marca = p.cartorioMarca || null;
                 const resolvido = p.status === 'cumprido';
-                return { ...p, dias, localKey: local, marca, resolvido, paralisado: p.faixaPlanilha !== '+100 dias' };
+                return { ...p, dias, localKey: local, marca, resolvido, paralisado: dias >= 120 };
             });
         }
 
@@ -9987,7 +9991,8 @@
                 const g = par.filter(i => i.localKey === k);
                 return { total: g.length, resolvidos: g.filter(i => i.resolvido).length, minutados: g.filter(i => !i.resolvido && i.status === 'minutado').length };
             };
-            const risco = itens.filter(i => !i.paralisado && !i.resolvido);
+            const risco = itens.filter(i => !i.paralisado && !i.resolvido && i.dias >= 90);
+            const impulsionar = itens.filter(i => !i.resolvido && i.dias >= 75 && i.dias < 90);
             // Meta 2: sentenças assinadas desde o início do plano nos processos da Meta 2
             const m2 = getStatusMeta2P();
             const m2Plano = m2.filter(i => i.status === 'cumprido' && (i.minutaRef?.data || '') >= PLANO_INICIO).length;
@@ -9998,7 +10003,7 @@
             const sentencas = planoMinutasAssinadas(m => m.tipoMinuta === 'Sentença');
             const sentMes = sentencas.filter(m => (m.data || '').startsWith(mes)).length;
             const sentPlano = sentencas.filter(m => (m.data || '') >= PLANO_INICIO).length;
-            return { itens, par, gab: grupo('gabinete'), cart: grupo('cartorio'), sem: grupo('semLocal'), risco,
+            return { itens, par, gab: grupo('gabinete'), cart: grupo('cartorio'), sem: grupo('semLocal'), risco, impulsionar,
                 pendentes120: par.filter(i => !i.resolvido).length, m2Plano, m2Minutados, m2Res, sentMes, sentPlano };
         }
 
@@ -10149,8 +10154,11 @@
 
             // listas nominais
             const abas = [['gabinete', 'Gabinete', r.gab.total - r.gab.resolvidos], ['cartorio', 'Cartório', r.cart.total - r.cart.resolvidos],
-                ['semLocal', 'Sem localização', r.sem.total - r.sem.resolvidos], ['risco', 'Risco (100 a 119 dias)', r.risco.length]];
-            let lista = planoAba === 'risco' ? r.risco.slice().sort((a, b) => b.dias - a.dias) : r.par.filter(i => i.localKey === planoAba).sort((a, b) => (a.resolvido - b.resolvido) || (b.dias - a.dias));
+                ['semLocal', 'Sem localização', r.sem.total - r.sem.resolvidos], ['risco', 'Faixa de 90 dias (90 a 119)', r.risco.length],
+                ['impulsionar', 'Impulsionar (75 a 89)', r.impulsionar.length]];
+            let lista = planoAba === 'risco' ? r.risco.slice().sort((a, b) => b.dias - a.dias)
+                : planoAba === 'impulsionar' ? r.impulsionar.slice().sort((a, b) => b.dias - a.dias)
+                : r.par.filter(i => i.localKey === planoAba).sort((a, b) => (a.resolvido - b.resolvido) || (b.dias - a.dias));
             if (planoBusca) { const q = normalizarNumeroCNJ(planoBusca); lista = lista.filter(i => i.chave.includes(q)); }
             const linhasLista = lista.map(i => {
                 const st = i.resolvido ? '<span class="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-800">resolvido</span>'
@@ -10213,7 +10221,8 @@
                             class="border border-gray-300 rounded-md px-3 py-1 text-sm no-print">
                     </div>
                     <div class="flex gap-2 flex-wrap mb-3 no-print">${abas.map(([k, rot, n]) => `<button onclick="planoAba='${k}'; renderPlanoCgj()" class="px-3 py-1.5 rounded-md text-sm ${planoAba === k ? 'bg-cyan-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}">${rot} (${n})</button>`).join('')}</div>
-                    ${planoAba === 'risco' ? '<p class="text-xs text-gray-500 mb-2">Processos da carga com 100 a 119 dias, ainda não resolvidos: entram na faixa de 120 dias se não forem movimentados. O plano manda impulsionar todo processo que chegar a 75 dias.</p>' : ''}
+                    ${planoAba === 'risco' ? '<p class="text-xs text-gray-500 mb-2">Processos com 90 a 119 dias sem movimentação, ainda não resolvidos: entram na faixa de 120 dias se não forem movimentados. Os de 90 a 99 dias vêm da carga de +60 da Corregedoria, com os dias recalculados todo dia.</p>' : ''}
+                    ${planoAba === 'impulsionar' ? '<p class="text-xs text-gray-500 mb-2">Processos que chegaram a 75 dias sem movimentação (carga de +60 da Corregedoria): o plano manda impulsionar todos antes que alcancem a faixa de 90 dias.</p>' : ''}
                     <div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="text-xs text-gray-500 uppercase">
                         <th class="pb-2 pr-3">Processo</th><th class="pb-2 pr-3">Classe</th><th class="pb-2 pr-3">Parado</th><th class="pb-2 pr-3">Ato</th><th class="pb-2 pr-3">Situação</th><th class="pb-2"></th>
                     </tr></thead><tbody>${linhasLista}</tbody></table></div>
@@ -10234,9 +10243,11 @@
             }
             const it = planoCache180.mapa.get(d);
             if (!it || it.status === 'cumprido') return '';
-            const par = it.faixaPlanilha !== '+100 dias';
-            return gabPill(par ? 'Plano CGJ · +120' : 'Plano CGJ · risco', par ? 'crit' : 'warn',
-                par ? 'Paralisado há mais de 120 dias (lista da Corregedoria): prazo do plano até 19/12/2026' : 'Entre 100 e 119 dias: entra na faixa de 120 se não for movimentado');
+            const dias = diasParadoMeta180(it.ultimaMov);
+            if (dias >= 120) return gabPill('Plano CGJ · +120', 'crit', 'Paralisado há mais de 120 dias (lista da Corregedoria): prazo do plano até 19/12/2026');
+            if (dias >= 90) return gabPill(`Plano CGJ · ${dias} dias`, 'warn', 'Faixa de 90 dias: entra na faixa de 120 se não for movimentado');
+            if (dias >= 75) return gabPill('Plano CGJ · impulsionar', 'warn', 'Chegou a 75 dias sem movimentação: o plano manda impulsionar');
+            return '';
         }
 
         function planoAlertas() {
@@ -10274,7 +10285,7 @@
         function planoResumoSnapshot() {
             try {
                 const { r, alertas } = planoAlertas();
-                return { pendentes120: r.pendentes120, gabinete: r.gab, cartorio: r.cart, semLocal: r.sem, risco: r.risco.length,
+                return { pendentes120: r.pendentes120, gabinete: r.gab, cartorio: r.cart, semLocal: r.sem, faixa90: r.risco.length, impulsionar: r.impulsionar.length,
                     meta2DesdeInicio: r.m2Plano, meta2Interna: PLANO_META2_INTERNA, sentencasDesdeInicio: r.sentPlano,
                     alertas: alertas.map(a => `${a.titulo} — ${a.rot}`) };
             } catch (e) { return null; }
