@@ -7253,6 +7253,16 @@
         // data dentro dele conta como julgamento. Ajustar a cada ano junto com a planilha.
         const META2_PERIODO = { inicio: '2026-01-01', fim: '2026-12-31' };
 
+        // 01/12/2026: a Meta 2 de 2026 da Justiça Estadual (CNJ, glossário 2026) tem duas parcelas no 1º grau:
+        // 80% dos processos distribuídos até 31/12/2022 e 100% dos processos de conhecimento pendentes de
+        // julgamento há 15 anos (2011) ou mais. O ano de distribuição é o do número CNJ.
+        const META2_CORTE_ANTIGOS = 2011;
+        function meta2AnoDistribuicao(numero) {
+            const m = String(numero || '').match(/^\d{7}-\d{2}\.(\d{4})\./);
+            return m ? Number(m[1]) : null;
+        }
+        const meta2Antigo = (p) => { const a = meta2AnoDistribuicao(p.numero); return a !== null && a <= META2_CORTE_ANTIGOS; };
+
         function dentroDoPeriodoMeta2(m) {
             const d = m.data || '';
             return d >= META2_PERIODO.inicio && d <= META2_PERIODO.fim;
@@ -7571,7 +7581,24 @@
             resumo.pctMinutados = resumo.acervo > 0 ? Math.round((resumo.minutados / resumo.acervo) * 1000) / 10 : 0;
             resumo.alvoPct = Math.round(META2_ALVO * 100);
             resumo.faltamParaAlvo = Math.max(0, Math.ceil(META2_ALVO * resumo.acervo) - resumo.julgadosTotal);
+            // parcela de 100%: processos de conhecimento distribuídos até 2011
+            const ant = itens.filter(meta2Antigo);
+            const antJulg = ant.filter(i => i.status === 'julgado' || i.status === 'cumprido').length;
+            resumo.antigos = { total: ant.length, julgados: antJulg, minutados: ant.filter(i => i.status === 'minutado').length,
+                pendentes: ant.length - antJulg, pct: ant.length ? Math.round(antJulg / ant.length * 1000) / 10 : 100 };
             return resumo;
+        }
+
+        function meta2FaixaAntigos(resumo) {
+            const a = resumo.antigos;
+            const ok = a.pendentes === 0;
+            return `<div class="rounded-lg shadow-sm p-3 mb-4 border ${ok ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-300'}">
+                <div class="flex flex-wrap justify-between gap-2 text-sm">
+                    <span class="font-medium ${ok ? 'text-green-800' : 'text-red-800'}">Parcela de 100%: processos de conhecimento pendentes há 15 anos ou mais (distribuídos até ${META2_CORTE_ANTIGOS})</span>
+                    <span class="font-bold ${ok ? 'text-green-700' : 'text-red-700'}">${a.julgados}/${a.total} julgados${a.minutados ? ` · ${a.minutados} sentença(s) aguardando` : ''}${a.pendentes ? ` · faltam ${a.pendentes}` : ' · ✅ cumprida'}</span>
+                </div>
+                <div class="text-xs text-gray-600 mt-1">Meta 2 de 2026 (CNJ, Justiça Estadual): além dos 80% dos distribuídos até 2022, exige o julgamento de todos os processos de conhecimento distribuídos até 2011. ${a.total ? 'Na lista, eles vêm primeiro, com a etiqueta "15+ anos".' : 'A planilha atual não tem nenhum processo distribuído até 2011.'}</div>
+            </div>`;
         }
 
         function renderMeta2ResumoCard() {
@@ -7591,7 +7618,7 @@
                     </div>
                     <div class="flex justify-between text-xs text-gray-600 mt-1">
                         <span>🟢 ${resumo.julgadosTotal} julgados de ${resumo.acervo} · 🟡 ${resumo.minutados} sentenças aguardando</span>
-                        <span>${resumo.faltamParaAlvo > 0 ? `faltam ${resumo.faltamParaAlvo} p/ o alvo` : '🎉 alvo atingido'} · ver painel →</span>
+                        <span>${resumo.faltamParaAlvo > 0 ? `faltam ${resumo.faltamParaAlvo} p/ o alvo` : '🎉 alvo atingido'} · 15+ anos: ${resumo.antigos.julgados}/${resumo.antigos.total} (exige 100%) · ver painel →</span>
                     </div>
                 </div>
             `;
@@ -7653,7 +7680,7 @@
                                 <i data-lucide="gavel" class="h-6 w-6 text-purple-600 mr-2"></i>
                                 <div>
                                     <h2 class="text-xl font-semibold text-gray-800">Meta 2 CNJ — Julgamento de Processos Antigos</h2>
-                                    <p class="text-sm text-gray-600">Distribuídos até 2022 (planilha SAJ, referência ${META2_REFERENCIA})</p>
+                                    <p class="text-sm text-gray-600">Distribuídos até 2022: julgar 80% · distribuídos até ${META2_CORTE_ANTIGOS} (15 anos ou mais): julgar 100% (planilha SAJ, referência ${META2_REFERENCIA})</p>
                                     ${planoLinhaMeta2()}
                                 </div>
                             </div>
@@ -7731,6 +7758,7 @@
                         <div class="text-sm text-purple-700">Índice (alvo ${resumo.alvoPct}%)</div>
                     </div>
                 </div>
+                ${meta2FaixaAntigos(resumo)}
                 <div class="bg-white rounded-lg shadow-md p-4">
                     <div class="flex justify-between text-sm text-gray-600 mb-2">
                         <span class="font-medium">Índice da Meta 2 (julgados / acervo)</span>
@@ -7758,7 +7786,7 @@
                 if (meta2Filtros.classe && item.classe !== meta2Filtros.classe) return false;
                 if (busca && !item.chave.includes(busca)) return false;
                 return true;
-            }).sort((a, b) => (ordem[a.status] - ordem[b.status]) || a.numero.localeCompare(b.numero));
+            }).sort((a, b) => (ordem[a.status] - ordem[b.status]) || (meta2Antigo(b) - meta2Antigo(a)) || a.numero.localeCompare(b.numero));
 
             if (filtrados.length === 0) {
                 listaDiv.innerHTML = '<div class="text-center py-8 text-gray-500">Nenhum processo encontrado com os filtros atuais.</div>';
@@ -7794,6 +7822,7 @@
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-mono font-semibold text-gray-800">${escapeHtml(item.numero)}</span>
                                     ${badgeStatus[item.status]}
+                                    ${meta2Antigo(item) ? '<span class="px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-800" title="Distribuído até 2011: a Meta 2 exige o julgamento de 100% destes">15+ anos · 100%</span>' : ''}
                                     ${FAIXA_PARADOS_POR_CHAVE[item.chave] ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[FAIXA_PARADOS_POR_CHAVE[item.chave]] || {}).chip || 'bg-gray-100 text-gray-700'}">⏱ Parado ${FAIXA_PARADOS_POR_CHAVE[item.chave]}</span>` : ''}
                                 </div>
                                 <div class="text-sm text-gray-600 mt-1">${escapeHtml(item.classe)}${item.assunto ? ' — ' + escapeHtml(item.assunto) : ''}</div>
@@ -8186,6 +8215,7 @@
                     referencia: META2_REFERENCIA,
                     indicePct: meta2Resumo.indicePct, alvoPct: meta2Resumo.alvoPct, acervo: meta2Resumo.acervo,
                     julgados: meta2Resumo.julgadosTotal, minutados: meta2Resumo.minutados, faltamParaAlvo: meta2Resumo.faltamParaAlvo,
+                    antigos: meta2Resumo.antigos,
                     aJulgar: meta2Itens.filter(p => p.status === 'pendente').map(p => ({ numero: p.numero, classe: p.classe, assunto: p.assunto }))
                 },
                 meta180: {
@@ -10089,7 +10119,7 @@
                     `base ${PLANO_BASE.paralisados120} · meta: zero até 31/01/2027`, planoBarra(r.par.length - r.pendentes120, r.par.length, 'bg-cyan-600')),
                 planoCard('Gabinete', `${r.gab.resolvidos}/${r.gab.total}`, `assinados até 19/12 · ${r.gab.minutados} minutados`, planoBarra(r.gab.resolvidos, r.gab.total, 'bg-indigo-600')),
                 planoCard('Cartório', `${r.cart.resolvidos}/${r.cart.total}`, 'cumpridos até 18/12 (marcados pelo Gabinete)', planoBarra(r.cart.resolvidos, r.cart.total, 'bg-purple-600')),
-                planoCard('Meta 2 — meta interna', `${r.m2Plano}/${PLANO_META2_INTERNA}`, `sentenças desde 01/12 · ${dPrazoM2 >= 0 ? `faltam ${dPrazoM2} dia(s)` : 'prazo vencido'} · ${r.m2Minutados} minutadas`, planoBarra(r.m2Plano, PLANO_META2_INTERNA, 'bg-amber-500')),
+                planoCard('Meta 2 — meta interna', `${r.m2Plano}/${PLANO_META2_INTERNA}`, `sentenças desde 01/12 · ${dPrazoM2 >= 0 ? `faltam ${dPrazoM2} dia(s)` : 'prazo vencido'} · ${r.m2Minutados} minutadas · 15+ anos (até 2011): ${r.m2Res.antigos.julgados}/${r.m2Res.antigos.total}, exige 100%`, planoBarra(r.m2Plano, PLANO_META2_INTERNA, 'bg-amber-500')),
                 planoCard('Meta 1 — mutirão', `${r.sentMes}`, `sentenças assinadas no mês · ${r.sentPlano} desde 01/12 · déficit-base ${PLANO_BASE.meta1Falta}`, planoBarra(r.sentPlano, PLANO_BASE.meta1Falta, 'bg-green-600')),
                 planoCard('IAD', ultIad ? `${planoNum(ultIad.iadPct, true)}%` : `${planoNum(PLANO_BASE.iadPct, true)}%`, ultIad ? `lançado em ${planoFmtData(ultIad.data)} · base ${planoNum(PLANO_BASE.iadPct, true)}% · meta ≥ 100%` : 'linha de base · lance os números do painel', planoBarra(ultIad ? ultIad.iadPct : PLANO_BASE.iadPct, 100, 'bg-rose-500'))
             ].join('');
