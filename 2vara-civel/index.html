@@ -6712,7 +6712,11 @@
                     status = 'minutado';
                     minutaRef = emAndamento[0];
                 }
-                return { ...p, status, minutaRef };
+                // 01/12/2026: processo do Cartório marcado como cumprido na aba Plano CGJ (a chefia de
+                // secretaria não usa o sistema) sai da paralisação também aqui e na Meta 2
+                const cartorioMarca = (typeof planoCgj !== 'undefined' && planoCgj.cartorio?.[p.chave]?.feito) ? planoCgj.cartorio[p.chave] : null;
+                if (status !== 'cumprido' && cartorioMarca) status = 'cumprido';
+                return { ...p, status, minutaRef, cartorioMarca };
             });
         }
 
@@ -7178,6 +7182,8 @@
                         ${item.status === 'cumprido' ? '✅ Assinada' : '📝 Minutada'} — ${escapeHtml(item.minutaRef.assessorNome || '')}
                         (${escapeHtml(item.minutaRef.tipoMinuta || '')}${item.minutaRef.data ? ', ' + formatarDataBrasilia(item.minutaRef.data) : ''})
                     </div>` : '';
+                const cartInfo = item.cartorioMarca ? `
+                    <div class="text-xs text-green-700 mt-1">🏛️ Cumprido pelo Cartório — marcado por ${escapeHtml(item.cartorioMarca.por || '')}${item.cartorioMarca.data ? ', ' + formatarDataBrasilia(item.cartorioMarca.data) : ''} (aba Plano CGJ)</div>` : '';
                 const obs = obsAcompanhamento[item.chave];
                 const obsInfo = obs && obs.texto ? `
                     <div class="text-xs bg-cyan-50 border border-cyan-200 rounded p-2 mt-1 text-gray-700 max-w-xl">
@@ -7200,6 +7206,7 @@
                                 </div>
                                 <div class="text-sm text-gray-600 mt-1">${escapeHtml(item.classe)}${item.assunto ? ' — ' + escapeHtml(item.assunto) : ''}</div>
                                 ${minutaInfo}
+                                ${cartInfo}
                                 ${obsInfo}
                             </div>
                             <div class="text-right text-xs text-gray-500 flex flex-col items-end gap-1">
@@ -7215,6 +7222,11 @@
                                             class="${obs && obs.texto ? 'bg-cyan-100 text-cyan-800' : 'bg-gray-100 text-gray-600'} px-2 py-1 rounded text-xs hover:bg-cyan-200 transition-colors">
                                         💬 ${obs && obs.texto ? 'Editar obs' : 'Obs'}
                                     </button>
+                                    ${item.local !== 'Gabinete' && (!item.minutaRef || item.status !== 'cumprido') ? `
+                                        <button onclick="planoMarcarCartorio('${escapeAttr(item.chave)}', ${item.cartorioMarca ? 'false' : 'true'})" title="Marca usada também na aba Plano CGJ"
+                                                class="${item.cartorioMarca ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'} px-2 py-1 rounded text-xs hover:bg-green-200 transition-colors">
+                                            🏛️ ${item.cartorioMarca ? 'Desfazer Cartório' : 'Cartório cumpriu'}
+                                        </button>` : ''}
                                 </div>
                             </div>
                         </div>
@@ -7638,6 +7650,7 @@
                                 <div>
                                     <h2 class="text-xl font-semibold text-gray-800">Meta 2 CNJ — Julgamento de Processos Antigos</h2>
                                     <p class="text-sm text-gray-600">Distribuídos até 2022 (planilha SAJ, referência ${META2_REFERENCIA})</p>
+                                    ${planoLinhaMeta2()}
                                 </div>
                             </div>
                             <div class="flex gap-2 flex-wrap no-print">
@@ -8164,6 +8177,7 @@
                 },
                 metasMagistrado: { atual: metasJuiz.totalAtual, meta: metasJuiz.totalMeta, percentual: metasJuiz.percentual,
                     itens: metasJuiz.itens.map(i => ({ id: i.id, nome: i.nome, atual: i.atual, meta: i.meta })) },
+                planoCgj: planoResumoSnapshot(),
                 meta2: {
                     referencia: META2_REFERENCIA,
                     indicePct: meta2Resumo.indicePct, alvoPct: meta2Resumo.alvoPct, acervo: meta2Resumo.acervo,
@@ -9037,6 +9051,7 @@
                 ${gabAtoDivergente(p) ? gabPill(`pedido era ${gabTipoPadrao(p.especie)}`, 'warn', `Pedido: ${GAB_ESPECIES[p.especie]?.curto || ''}`) : ''}
                 ${gabLancadaComOutroAto(p) ? gabPill(`lançada como ${p.prod.tipo}`, 'crit') : ''}
                 ${p.meta2 ? gabPill('Meta 2', 'meta') : ''}
+                ${planoEtiquetaGab(p.numero)}
                 ${['fila', 'execucao', 'minuta'].includes(c) ? gabPillDias(gabDiasDesde(p.concluso), p.etapa) : ''}
                 ${p.exemplo ? gabPill('exemplo') : ''}
             </div>`;
@@ -9102,7 +9117,7 @@
                         return `<tr class="border-b last:border-b-0 hover:bg-gray-50 cursor-pointer ${gab.sel.has(p.id) ? 'bg-cyan-50' : ''}" tabindex="0" data-gab-id="${escapeHtml(p.id)}"
                                 onclick="gabAbrir('${id}')" onkeydown="if (event.key === 'Enter') gabAbrir('${id}')">
                             <td class="py-2 px-3" onclick="event.stopPropagation()"><input type="checkbox" ${gab.sel.has(p.id) ? 'checked' : ''} onchange="gabAlternaSel('${id}', this.checked)" aria-label="Selecionar ${escapeHtml(p.numero || '')}"></td>
-                            <td class="py-2 pr-3"><div class="font-mono whitespace-nowrap">${escapeHtml(p.numero || 'sem número')} ${p.meta2 ? gabPill('Meta 2', 'meta') : ''}</div><div class="text-xs text-gray-500">${escapeHtml(p.classe || '')}</div></td>
+                            <td class="py-2 pr-3"><div class="font-mono whitespace-nowrap">${escapeHtml(p.numero || 'sem número')} ${p.meta2 ? gabPill('Meta 2', 'meta') : ''}${planoEtiquetaGab(p.numero)}</div><div class="text-xs text-gray-500">${escapeHtml(p.classe || '')}</div></td>
                             <td class="py-2 pr-3 whitespace-nowrap">${escapeHtml(p.atoGerado || GAB_ESPECIES[p.especie]?.curto || p.especie || '')}</td>
                             <td class="py-2 pr-3 whitespace-nowrap">${escapeHtml(GAB_COLUNAS.find(x => x.id === c)?.nome || '')} ${p.execStatus === 'erro' ? gabPill('erro', 'crit') : ''}${gabDiasParada(p) ? gabPill('parada', 'crit') : ''}${gabVoltar(p) ? gabPill(GAB_VOLTAR[p.voltar].curto, GAB_VOLTAR[p.voltar].cls, p.voltarNota || '') : gabRefeita(p) ? gabPill('refeita', 'meta') : ''}${p.exec?.aviso === 'captcha' && p.execStatus === 'fila' ? gabPill('captcha', 'warn') : ''}${p.exec?.aviso === 'login' && p.execStatus === 'fila' ? gabPill('login e-SAJ', 'warn') : ''}</td>
                             <td class="py-2 pr-3 text-right">${['fila', 'execucao', 'minuta'].includes(c) && d != null ? gabPillDias(d, p.etapa) : `<span class="text-gray-400">${d ?? '—'}</span>`}</td>
@@ -9955,8 +9970,8 @@
             return getStatusMeta180().map(p => {
                 const dias = diasParadoMeta180(p.ultimaMov);
                 const local = p.local === 'Cartório' ? 'cartorio' : p.local === 'Gabinete' ? 'gabinete' : 'semLocal';
-                const marca = planoCgj.cartorio?.[p.chave] || null;
-                const resolvido = p.status === 'cumprido' || !!marca?.feito;
+                const marca = p.cartorioMarca || null;
+                const resolvido = p.status === 'cumprido';
                 return { ...p, dias, localKey: local, marca, resolvido, paralisado: p.faixaPlanilha !== '+100 dias' };
             });
         }
@@ -10141,13 +10156,17 @@
                 const st = i.resolvido ? '<span class="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-800">resolvido</span>'
                     : i.status === 'minutado' ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-800">minutado</span>'
                     : '<span class="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-800">pendente</span>';
+                const obs = obsAcompanhamento[i.chave];
+                const botoes = `<div class="flex gap-1 mt-1 no-print">
+                    ${!i.resolvido && i.status === 'pendente' && i.localKey !== 'cartorio' ? `<button onclick="abrirRegistroRapidoMeta180('${escapeAttr(i.chave)}')" class="bg-cyan-600 text-white px-2 py-0.5 rounded text-xs hover:bg-cyan-700">✍️ Minutei</button>` : ''}
+                    <button onclick="abrirObsMeta180('${escapeAttr(i.chave)}')" class="${obs?.texto ? 'bg-cyan-100 text-cyan-800' : 'bg-gray-100 text-gray-600'} px-2 py-0.5 rounded text-xs">💬 ${obs?.texto ? 'Obs' : 'Obs'}</button></div>`;
                 const marca = (i.localKey === 'cartorio' || i.localKey === 'semLocal')
                     ? `<label class="text-xs text-gray-600 whitespace-nowrap no-print"><input type="checkbox" ${i.marca?.feito ? 'checked' : ''} onchange="planoMarcarCartorio('${i.chave}', this.checked)"> ${i.localKey === 'semLocal' ? 'regularizado' : 'cumprido'}</label>${i.marca?.feito ? `<div class="text-xs text-gray-400">${planoFmtData(i.marca.data)} · ${escapeHtml(i.marca.por || '')}</div>` : ''}`
                     : (i.minutaRef ? `<div class="text-xs text-gray-500">${escapeHtml(i.minutaRef.tipoMinuta || '')} · ${escapeHtml(i.minutaRef.assessorNome || '')}</div>` : '');
-                return `<tr class="border-t border-gray-100"><td class="py-1.5 pr-3 font-mono text-xs">${escapeHtml(i.numero)}</td>
+                return `<tr class="border-t border-gray-100 align-top"><td class="py-1.5 pr-3 font-mono text-xs">${escapeHtml(i.numero)}${CHAVES_META2_A_JULGAR.has(i.chave) ? ' <span class="px-1.5 py-0.5 rounded text-xs bg-purple-100 text-purple-800 font-sans">Meta 2</span>' : ''}${obs?.texto ? `<div class="font-sans text-xs text-gray-600 bg-cyan-50 rounded px-1 mt-1 max-w-xs">💬 ${escapeHtml(obs.texto)}</div>` : ''}</td>
                     <td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(i.classe || '')}</td>
                     <td class="py-1.5 pr-3 text-xs">${i.dias} dias</td><td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(i.tipo || '')}</td>
-                    <td class="py-1.5 pr-3">${st}</td><td class="py-1.5">${marca}</td></tr>`;
+                    <td class="py-1.5 pr-3">${st}</td><td class="py-1.5">${marca}${botoes}</td></tr>`;
             }).join('') || '<tr><td colspan="6" class="py-2 text-sm text-gray-500">Nenhum processo.</td></tr>';
 
             view.innerHTML = `
@@ -10200,6 +10219,65 @@
                     </tr></thead><tbody>${linhasLista}</tbody></table></div>
                 </div>`;
             criarIcones();
+        }
+
+
+        // ---------- ligações com as outras abas ----------
+        // Etiqueta nos cards da aba Gabinete: processo da lista de paralisados do plano ainda não resolvido.
+        let planoCache180 = { min: null, plano: null, mapa: new Map() };
+        function planoEtiquetaGab(numero) {
+            const d = normalizarNumeroCNJ(numero);
+            if (d.length < 20) return '';
+            // cache: a aba Gabinete chama isto em cada card; recalcula só quando minutas ou o plano mudam
+            if (planoCache180.min !== minutas || planoCache180.plano !== planoCgj) {
+                planoCache180 = { min: minutas, plano: planoCgj, mapa: new Map(getStatusMeta180().map(x => [x.chave, x])) };
+            }
+            const it = planoCache180.mapa.get(d);
+            if (!it || it.status === 'cumprido') return '';
+            const par = it.faixaPlanilha !== '+100 dias';
+            return gabPill(par ? 'Plano CGJ · +120' : 'Plano CGJ · risco', par ? 'crit' : 'warn',
+                par ? 'Paralisado há mais de 120 dias (lista da Corregedoria): prazo do plano até 19/12/2026' : 'Entre 100 e 119 dias: entra na faixa de 120 se não for movimentado');
+        }
+
+        function planoAlertas() {
+            const r = planoResumo();
+            const alertas = [];
+            PLANO_PROVIDENCIAS.forEach(p => {
+                const prog = planoProgresso(p, r); const sem = planoSemaforo(p, prog);
+                if (/^Atrasada|^Vence/.test(sem.rot)) alertas.push({ titulo: p.titulo, rot: sem.rot, atrasada: sem.rot.startsWith('Atrasada') });
+            });
+            return { r, alertas };
+        }
+
+        function renderPlanoFaixaDashboard() {
+            try {
+                const { r, alertas } = planoAlertas();
+                const cor = alertas.some(a => a.atrasada) ? 'border-red-500 bg-red-50' : alertas.length ? 'border-amber-500 bg-amber-50' : 'border-cyan-500 bg-white';
+                return `<div class="border-l-4 ${cor} rounded-lg shadow-md p-4 mt-6 cursor-pointer" onclick="showView('planocgj')" title="Abrir a aba Plano CGJ">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="font-semibold text-gray-800">📋 Plano de Trabalho — Corregedoria</div>
+                        <div class="text-xs text-gray-600">Paralisados: <strong>${r.pendentes120}</strong> pendentes · Gabinete ${r.gab.resolvidos}/${r.gab.total} · Cartório ${r.cart.resolvidos}/${r.cart.total} · Meta 2 ${r.m2Plano}/${PLANO_META2_INTERNA} até 18/12</div>
+                    </div>
+                    ${alertas.length ? `<ul class="mt-2 text-sm">${alertas.map(a => `<li class="${a.atrasada ? 'text-red-700' : 'text-amber-800'}">• ${escapeHtml(a.titulo)} — ${a.rot}</li>`).join('')}</ul>` : '<div class="text-xs text-gray-500 mt-1">Nenhum prazo vencido ou vencendo nos próximos 3 dias.</div>'}
+                </div>`;
+            } catch (e) { log('faixa do plano falhou', e); return ''; }
+        }
+
+        function planoLinhaMeta2() {
+            try {
+                const r = planoResumo();
+                const d = planoDiasAte(PLANO_META2_PRAZO);
+                return `<p class="text-xs text-cyan-800 mt-1 cursor-pointer" onclick="showView('planocgj')">📋 Plano CGJ: ${r.m2Plano}/${PLANO_META2_INTERNA} sentenças da Meta 2 assinadas desde 01/12 · ${d >= 0 ? `${d} dia(s) até 18/12` : 'prazo de 18/12 vencido'}</p>`;
+            } catch (e) { return ''; }
+        }
+
+        function planoResumoSnapshot() {
+            try {
+                const { r, alertas } = planoAlertas();
+                return { pendentes120: r.pendentes120, gabinete: r.gab, cartorio: r.cart, semLocal: r.sem, risco: r.risco.length,
+                    meta2DesdeInicio: r.m2Plano, meta2Interna: PLANO_META2_INTERNA, sentencasDesdeInicio: r.sentPlano,
+                    alertas: alertas.map(a => `${a.titulo} — ${a.rot}`) };
+            } catch (e) { return null; }
         }
 
         // ---------- gravações (planoCgj/) ----------
@@ -10291,6 +10369,11 @@
                 database.ref('planoCgj').on('value', (snapshot) => {
                     planoCgj = { providencias: {}, lancamentos: {}, cartorio: {}, ...(snapshot.val() || {}) };
                     if (currentView === 'planocgj') renderPlanoCgj();
+                    if (currentView === 'meta180') renderMeta180();
+                    if (currentView === 'meta2') renderMeta2Painel();
+                    if (currentView === 'dashboard') renderDashboard();
+                    if (currentView === 'gabinete') gabAtualizar();
+                    agendarSnapshotPainel();
                 });
 
                 // Listener dos contadores manuais das metas do magistrado
@@ -10316,6 +10399,7 @@
                     obsAcompanhamento = snapshot.val() || {};
                     if (currentView === 'meta180') renderListaMeta180();
                     if (currentView === 'meta2') renderListaMeta2P();
+                    if (currentView === 'planocgj') renderPlanoCgj();
                 });
 
                 database.ref('assessores').on('value', (snapshot) => {
@@ -10699,6 +10783,9 @@
                 if (currentUser.isJuiz) {
                     content += renderMetasJuizCard();
                 }
+
+                // Plano de trabalho da Corregedoria: prazos que vencem e andamento (aba Plano CGJ)
+                content += renderPlanoFaixaDashboard();
 
                 // Cards dos assessores
                 content += renderAssessoresCards();
