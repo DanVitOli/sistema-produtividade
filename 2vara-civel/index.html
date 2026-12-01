@@ -912,6 +912,9 @@
     <!-- Módulo Painel Meta 2 -->
     <div id="meta2-view" class="hidden"></div>
 
+    <!-- Módulo Plano de Trabalho da Corregedoria (01/12/2026) -->
+    <div id="planocgj-view" class="hidden"></div>
+
 
     <!-- Módulo Gabinete (esteira do Painel do Gabinete; apenas juiz) -->
     <div id="gabinete-view" class="hidden"></div>
@@ -2942,10 +2945,12 @@
             meta180: 'Processos Parados — 180/120/100',
             meta2: 'Meta 2 — Julgamento de Antigos',
             acervo: 'Acervo do Gabinete',
-            gabinete: 'Gabinete'
+            gabinete: 'Gabinete',
+            planocgj: 'Plano de Trabalho — Corregedoria'
         };
 
         const ICONES_NAV = {
+            planocgj: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="1.5" width="10" height="12" rx="1.5"/><path d="M5 5.5l1.2 1.2L8.5 4.5M5 10h5"/></svg>',
             dashboard: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="8.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="8.5" width="5" height="5" rx="1"/><rect x="8.5" y="8.5" width="5" height="5" rx="1"/></svg>',
             registro: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7.5 2v11M2 7.5h11"/></svg>',
             historico: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="7.5" r="6"/><path d="M7.5 4v3.5l2.5 1.5"/></svg>',
@@ -2979,6 +2984,7 @@
             html += '<div class="grupo">Metas</div>';
             html += itemNav('meta180', '180/120/100');
             html += itemNav('meta2', 'Meta 2');
+            html += itemNav('planocgj', 'Plano CGJ');
             if (currentUser.isJuiz) {
                 html += itemNav('metas', 'Acompanhamento');
             }
@@ -3139,6 +3145,9 @@
                         break;
                     case 'meta2':
                         renderMeta2Painel();
+                        break;
+                    case 'planocgj':
+                        renderPlanoCgj();
                         break;
                     case 'painelia': // tela retirada em 17/11/2026: o endereço antigo abre a aba Gabinete
                         showView('gabinete');
@@ -9885,6 +9894,365 @@
             if (e.key === 'Escape' && gab.aberto) gabFechar();
         });
 
+        // ==================== PLANO DE TRABALHO DA CORREGEDORIA (01/12/2026) ====================
+        // Acompanhamento do plano apresentado à CGJ (representação por excesso de prazo, autos 0000382-31.2026):
+        // cronograma das providências, indicadores do painel de estatística do TJAL (lançados pelo juiz)
+        // e listas nominais. As listas usam a carga da Corregedoria do painel 180/120/100 e a Meta 2; os
+        // processos do Gabinete saem sozinhos quando a minuta é assinada, os do Cartório são marcados aqui
+        // (a chefia de secretaria não tem acesso ao sistema). Dados em planoCgj/ no Firebase.
+
+        const PLANO_BASE = {
+            referencia: 'relatório da DIC (ID 8866797), base do plano de 01/12/2026',
+            paralisados120: 104, gabinete120: 80, cartorio120: 21, semLocal120: 2, faixa90: 186,
+            meta1Pct: 74.26, meta1Falta: 332, meta2Pct: 91.97, meta2Falta: 16, meta10Pct: 111.11,
+            casosNovos: 1586, baixas: 1240, iadPct: 78.18, iadFalta: 346
+        };
+        const PLANO_INICIO = '2026-12-01';
+        const PLANO_META2_INTERNA = 20;          // julgamentos da Meta 2 até 18/12/2026
+        const PLANO_META2_PRAZO = '2026-12-18';
+        const PLANO_BAIXAS_MES = 160;            // a partir de jan/2027
+        const PLANO_PROVIDENCIAS = [
+            { id: 'p01', titulo: 'Identificação nominal dos processos da Meta 2', resp: 'Gabinete', prazo: '2026-12-04' },
+            { id: 'p02', titulo: 'Triagem dos 104 paralisados e dos 186 da faixa de 90 dias', resp: 'Gabinete e Cartório', prazo: '2026-12-07' },
+            { id: 'p03', titulo: 'Regularização dos 2 processos sem localização', resp: 'Cartório', prazo: '2026-12-07', auto: 'semLocal' },
+            { id: 'p04', titulo: 'Cumprimento dos 21 processos paralisados no Cartório', resp: 'Cartório', prazo: '2026-12-18', auto: 'cartorio' },
+            { id: 'p05', titulo: 'Julgamento de ao menos 20 processos da Meta 2', resp: 'Magistrado', prazo: '2026-12-18', auto: 'meta2' },
+            { id: 'p06', titulo: 'Atos pendentes nos 80 processos paralisados no Gabinete', resp: 'Magistrado e assessoria', prazo: '2026-12-19', auto: 'gabinete' },
+            { id: 'p07', titulo: 'Mutirão de sentenças (Meta 1)', resp: 'Magistrado e assessoria', inicio: '2026-12-01', prazo: '2026-12-31', auto: 'meta1' },
+            { id: 'p08', titulo: 'Zerar os processos paralisados há mais de 120 dias', resp: 'Toda a unidade', prazo: '2027-01-31', auto: 'zerar' },
+            { id: 'p09', titulo: 'Força-tarefa de baixa definitiva', resp: 'Cartório', inicio: '2026-12-01', prazo: '2027-02-28', auto: 'baixas' },
+            { id: 'p10', titulo: 'Varredura quinzenal das filas de 60 e 90 dias', resp: 'Gabinete e Cartório', continuo: true, auto: 'varredura' },
+            { id: 'p11', titulo: 'Julgamentos acima da distribuição e 160 baixas mensais', resp: 'Toda a unidade', continuo: true, inicio: '2027-01-01', auto: 'mensal' }
+        ];
+        const PLANO_CAMPOS = [
+            { k: 'paralisados120', r: 'Paralisados > 120 dias', base: 'paralisados120', menor: true },
+            { k: 'faixa90', r: 'Faixa de 90 dias', base: 'faixa90', menor: true },
+            { k: 'meta1Pct', r: 'Meta 1 (%)', base: 'meta1Pct', dec: true },
+            { k: 'meta1Falta', r: 'Meta 1 — julgamentos que faltam', base: 'meta1Falta', menor: true },
+            { k: 'meta2Pct', r: 'Meta 2 (%)', base: 'meta2Pct', dec: true },
+            { k: 'meta2Falta', r: 'Meta 2 — julgamentos que faltam', base: 'meta2Falta', menor: true },
+            { k: 'meta10Pct', r: 'Meta 10 (%)', base: 'meta10Pct', dec: true },
+            { k: 'iadPct', r: 'IAD (%)', base: 'iadPct', dec: true },
+            { k: 'casosNovosMes', r: 'Casos novos no mês' },
+            { k: 'baixasMes', r: 'Baixas no mês' }
+        ];
+        let planoCgj = { providencias: {}, lancamentos: {}, cartorio: {} };
+        let planoAba = 'gabinete';
+        let planoBusca = '';
+
+        function planoHoje() { return getHojeString(); }
+        function planoFmtData(d) { return d ? d.split('-').reverse().join('/') : '—'; }
+        function planoDiasAte(d) {
+            return Math.round((new Date(d + 'T12:00:00') - new Date(planoHoje() + 'T12:00:00')) / 86400000);
+        }
+        function planoNum(v, dec) {
+            if (v === undefined || v === null || v === '') return '—';
+            return dec ? Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Number(v).toLocaleString('pt-BR');
+        }
+
+        // ---------- listas: carga da Corregedoria (painel 180/120/100) cruzada com minutas e marcas do Cartório ----------
+        function planoItensParados() {
+            return getStatusMeta180().map(p => {
+                const dias = diasParadoMeta180(p.ultimaMov);
+                const local = p.local === 'Cartório' ? 'cartorio' : p.local === 'Gabinete' ? 'gabinete' : 'semLocal';
+                const marca = planoCgj.cartorio?.[p.chave] || null;
+                const resolvido = p.status === 'cumprido' || !!marca?.feito;
+                return { ...p, dias, localKey: local, marca, resolvido, paralisado: p.faixaPlanilha !== '+100 dias' };
+            });
+        }
+
+        function planoMinutasAssinadas(filtro) {
+            return Object.values(minutas).filter(m => m && m.status === 'assinada' && (!filtro || filtro(m)));
+        }
+
+        function planoResumo() {
+            const itens = planoItensParados();
+            const par = itens.filter(i => i.paralisado);
+            const grupo = (k) => {
+                const g = par.filter(i => i.localKey === k);
+                return { total: g.length, resolvidos: g.filter(i => i.resolvido).length, minutados: g.filter(i => !i.resolvido && i.status === 'minutado').length };
+            };
+            const risco = itens.filter(i => !i.paralisado && !i.resolvido);
+            // Meta 2: sentenças assinadas desde o início do plano nos processos da Meta 2
+            const m2 = getStatusMeta2P();
+            const m2Plano = m2.filter(i => i.status === 'cumprido' && (i.minutaRef?.data || '') >= PLANO_INICIO).length;
+            const m2Minutados = m2.filter(i => i.status === 'minutado').length;
+            const m2Res = getResumoMeta2P(m2);
+            // Meta 1 (mutirão): sentenças assinadas no mês corrente e desde o início do plano
+            const mes = planoHoje().slice(0, 7);
+            const sentencas = planoMinutasAssinadas(m => m.tipoMinuta === 'Sentença');
+            const sentMes = sentencas.filter(m => (m.data || '').startsWith(mes)).length;
+            const sentPlano = sentencas.filter(m => (m.data || '') >= PLANO_INICIO).length;
+            return { itens, par, gab: grupo('gabinete'), cart: grupo('cartorio'), sem: grupo('semLocal'), risco,
+                pendentes120: par.filter(i => !i.resolvido).length, m2Plano, m2Minutados, m2Res, sentMes, sentPlano };
+        }
+
+        function planoSentencasPorMes() {
+            const r = {};
+            planoMinutasAssinadas(m => m.tipoMinuta === 'Sentença' && (m.data || '') >= '2026-11-01').forEach(m => {
+                const k = (m.data || '').slice(0, 7); r[k] = (r[k] || 0) + 1;
+            });
+            return r;
+        }
+
+        function planoLancamentos() {
+            return Object.entries(planoCgj.lancamentos || {}).map(([id, l]) => ({ id, ...l }))
+                .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+        }
+
+        function planoUltimoValor(campo) {
+            const l = planoLancamentos().filter(x => x[campo] !== undefined && x[campo] !== null && x[campo] !== '');
+            return l.length ? l[l.length - 1] : null;
+        }
+
+        // ---------- situação automática de cada providência ----------
+        function planoProgresso(p, r) {
+            const v = planoCgj.providencias?.[p.id] || {};
+            switch (p.auto) {
+                case 'semLocal': return { txt: `${r.sem.resolvidos}/${r.sem.total} regularizados`, feito: r.sem.total > 0 && r.sem.resolvidos >= r.sem.total };
+                case 'cartorio': return { txt: `${r.cart.resolvidos}/${r.cart.total} cumpridos`, feito: r.cart.total > 0 && r.cart.resolvidos >= r.cart.total };
+                case 'gabinete': return { txt: `${r.gab.resolvidos}/${r.gab.total} assinados · ${r.gab.minutados} minutados`, feito: r.gab.total > 0 && r.gab.resolvidos >= r.gab.total };
+                case 'meta2': return { txt: `${r.m2Plano}/${PLANO_META2_INTERNA} sentenças assinadas desde 01/12 · ${r.m2Minutados} minutadas`, feito: r.m2Plano >= PLANO_META2_INTERNA };
+                case 'meta1': return { txt: `${r.sentPlano} sentenças assinadas desde 01/12 (déficit-base ${PLANO_BASE.meta1Falta})`, feito: false };
+                case 'zerar': return { txt: `${r.pendentes120} de ${r.par.length} ainda pendentes`, feito: r.par.length > 0 && r.pendentes120 === 0 };
+                case 'baixas': { const u = planoUltimoValor('baixasMes'); return { txt: u ? `último lançamento: ${planoNum(u.baixasMes)} baixas em ${u.mesRef || planoFmtData(u.data)}` : 'sem lançamento de baixas', feito: false }; }
+                case 'varredura': {
+                    const datas = Object.keys(v.varreduras || {}).sort();
+                    const ult = datas[datas.length - 1];
+                    if (!ult) return { txt: 'nenhuma varredura registrada', feito: false, venceEm: planoHoje() };
+                    const prox = new Date(ult + 'T12:00:00'); prox.setDate(prox.getDate() + 15);
+                    const proxS = prox.toISOString().slice(0, 10);
+                    return { txt: `última em ${planoFmtData(ult)} · próxima até ${planoFmtData(proxS)}`, feito: false, venceEm: proxS };
+                }
+                case 'mensal': return { txt: 'ver o quadro mensal', feito: false };
+            }
+            return { txt: '', feito: false };
+        }
+
+        function planoSemaforo(p, prog) {
+            const v = planoCgj.providencias?.[p.id] || {};
+            const feito = v.status === 'feito' || prog.feito;
+            if (feito) return { cor: 'bg-green-100 text-green-800', rot: 'Concluída' };
+            const prazo = p.continuo ? prog.venceEm : p.prazo;
+            if (p.inicio && planoHoje() < p.inicio) return { cor: 'bg-gray-100 text-gray-600', rot: `Começa em ${planoFmtData(p.inicio)}` };
+            if (!prazo) return { cor: 'bg-blue-100 text-blue-800', rot: v.status === 'andamento' ? 'Em andamento' : 'Contínua' };
+            const d = planoDiasAte(prazo);
+            if (d < 0) return { cor: 'bg-red-100 text-red-800', rot: `Atrasada ${-d} dia(s)` };
+            if (d <= 3) return { cor: 'bg-amber-100 text-amber-800', rot: d === 0 ? 'Vence hoje' : `Vence em ${d} dia(s)` };
+            return { cor: v.status === 'andamento' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700', rot: v.status === 'andamento' ? 'Em andamento' : 'No prazo' };
+        }
+
+        // ---------- renderização ----------
+        function planoBarra(feitos, total, cor) {
+            const pct = total > 0 ? Math.min(100, Math.round(feitos / total * 100)) : 0;
+            return `<div class="w-full bg-gray-200 rounded-full h-2 mt-2"><div class="${cor} h-2 rounded-full" style="width:${pct}%"></div></div>`;
+        }
+
+        function planoCard(titulo, valor, sub, barra) {
+            return `<div class="bg-white rounded-lg shadow-md p-4">
+                <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">${titulo}</div>
+                <div class="text-2xl font-bold text-gray-800 mt-1">${valor}</div>
+                <div class="text-xs text-gray-600 mt-1">${sub}</div>${barra || ''}</div>`;
+        }
+
+        function renderPlanoCgj() {
+            const view = document.getElementById('planocgj-view');
+            if (!view) return;
+            view.classList.remove('hidden');
+            const r = planoResumo();
+            const juiz = !!currentUser?.isJuiz;
+            const dPrazoM2 = planoDiasAte(PLANO_META2_PRAZO);
+            const ultIad = planoUltimoValor('iadPct');
+
+            const cards = [
+                planoCard('Paralisados &gt; 120 dias', `${r.pendentes120} <span class="text-sm font-normal text-gray-500">pendentes</span>`,
+                    `base ${PLANO_BASE.paralisados120} · meta: zero até 31/01/2027`, planoBarra(r.par.length - r.pendentes120, r.par.length, 'bg-cyan-600')),
+                planoCard('Gabinete', `${r.gab.resolvidos}/${r.gab.total}`, `assinados até 19/12 · ${r.gab.minutados} minutados`, planoBarra(r.gab.resolvidos, r.gab.total, 'bg-indigo-600')),
+                planoCard('Cartório', `${r.cart.resolvidos}/${r.cart.total}`, 'cumpridos até 18/12 (marcados pelo Gabinete)', planoBarra(r.cart.resolvidos, r.cart.total, 'bg-purple-600')),
+                planoCard('Meta 2 — meta interna', `${r.m2Plano}/${PLANO_META2_INTERNA}`, `sentenças desde 01/12 · ${dPrazoM2 >= 0 ? `faltam ${dPrazoM2} dia(s)` : 'prazo vencido'} · ${r.m2Minutados} minutadas`, planoBarra(r.m2Plano, PLANO_META2_INTERNA, 'bg-amber-500')),
+                planoCard('Meta 1 — mutirão', `${r.sentMes}`, `sentenças assinadas no mês · ${r.sentPlano} desde 01/12 · déficit-base ${PLANO_BASE.meta1Falta}`, planoBarra(r.sentPlano, PLANO_BASE.meta1Falta, 'bg-green-600')),
+                planoCard('IAD', ultIad ? `${planoNum(ultIad.iadPct, true)}%` : `${planoNum(PLANO_BASE.iadPct, true)}%`, ultIad ? `lançado em ${planoFmtData(ultIad.data)} · base ${planoNum(PLANO_BASE.iadPct, true)}% · meta ≥ 100%` : 'linha de base · lance os números do painel', planoBarra(ultIad ? ultIad.iadPct : PLANO_BASE.iadPct, 100, 'bg-rose-500'))
+            ].join('');
+
+            const linhasCron = PLANO_PROVIDENCIAS.map(p => {
+                const v = planoCgj.providencias?.[p.id] || {};
+                const prog = planoProgresso(p, r);
+                const s = planoSemaforo(p, prog);
+                const prazo = p.continuo ? (p.inicio ? `contínua, desde ${planoFmtData(p.inicio)}` : 'contínua') : (p.inicio ? `${planoFmtData(p.inicio)} a ${planoFmtData(p.prazo)}` : planoFmtData(p.prazo));
+                const acoes = !juiz ? '' : p.auto === 'varredura'
+                    ? `<button onclick="planoRegistrarVarredura()" class="text-xs px-2 py-1 rounded bg-cyan-50 text-cyan-700 hover:bg-cyan-100">Registrar varredura de hoje</button>`
+                    : `<select onchange="planoMudarStatus('${p.id}', this.value)" class="text-xs border border-gray-300 rounded px-1 py-1">
+                        ${[['', 'Situação…'], ['pendente', 'Pendente'], ['andamento', 'Em andamento'], ['feito', 'Concluída']].map(([val, rot]) => `<option value="${val}" ${(v.status || '') === val && val ? 'selected' : ''}>${rot}</option>`).join('')}
+                       </select>`;
+                return `<tr class="border-t border-gray-100 align-top">
+                    <td class="py-2 pr-3"><div class="font-medium text-gray-800 text-sm">${escapeHtml(p.titulo)}</div>
+                        ${prog.txt ? `<div class="text-xs text-gray-500 mt-0.5">${escapeHtml(prog.txt)}</div>` : ''}
+                        ${v.nota ? `<div class="text-xs text-gray-600 mt-0.5 italic">📝 ${escapeHtml(v.nota)}</div>` : ''}</td>
+                    <td class="py-2 pr-3 text-xs text-gray-600 whitespace-nowrap">${escapeHtml(p.resp)}</td>
+                    <td class="py-2 pr-3 text-xs text-gray-600 whitespace-nowrap">${prazo}</td>
+                    <td class="py-2 pr-3"><span class="text-xs px-2 py-1 rounded-full whitespace-nowrap ${s.cor}">${s.rot}</span></td>
+                    <td class="py-2 no-print whitespace-nowrap">${acoes}${juiz ? ` <button onclick="planoEditarNota('${p.id}')" title="Anotação" class="text-xs px-2 py-1 rounded bg-gray-50 text-gray-600 hover:bg-gray-100">📝</button>` : ''}</td>
+                </tr>`;
+            }).join('');
+
+            // quadro mensal (a partir de dez/2026): julgados do sistema x casos novos e baixas lançados
+            const sentMes = planoSentencasPorMes();
+            const porMes = {};
+            planoLancamentos().forEach(l => { if (l.mesRef) porMes[l.mesRef] = { ...(porMes[l.mesRef] || {}), ...Object.fromEntries(Object.entries(l).filter(([, x]) => x !== '' && x !== null && x !== undefined)) }; });
+            const meses = [...new Set([...Object.keys(sentMes), ...Object.keys(porMes)])].filter(m => m >= '2026-11').sort();
+            const linhasMes = meses.map(m => {
+                const l = porMes[m] || {}; const julg = sentMes[m] || 0;
+                const cn = l.casosNovosMes, bx = l.baixasMes;
+                const okJ = cn ? (julg > cn ? '✅' : '⚠️') : '';
+                const okB = bx !== undefined ? (m >= '2027-01' ? (bx >= PLANO_BAIXAS_MES ? '✅' : '⚠️') : '') : '';
+                const iadMes = cn && bx !== undefined ? `${planoNum(bx / cn * 100, true)}%` : '—';
+                return `<tr class="border-t border-gray-100"><td class="py-1 pr-3">${m.split('-').reverse().join('/')}</td>
+                    <td class="py-1 pr-3">${julg} ${okJ}</td><td class="py-1 pr-3">${planoNum(cn)}</td>
+                    <td class="py-1 pr-3">${planoNum(bx)} ${okB}</td><td class="py-1">${iadMes}</td></tr>`;
+            }).join('') || '<tr><td colspan="5" class="py-2 text-gray-500 text-sm">Sem dados ainda. Os julgamentos entram sozinhos; casos novos e baixas vêm dos lançamentos com mês de referência.</td></tr>';
+
+            // lançamentos do painel de estatística
+            const lanc = planoLancamentos();
+            const linhasLanc = lanc.slice().reverse().map(l => `<tr class="border-t border-gray-100">
+                <td class="py-1 pr-2 whitespace-nowrap">${planoFmtData(l.data)}${l.mesRef ? `<div class="text-gray-400">mês ${l.mesRef.split('-').reverse().join('/')}</div>` : ''}</td>
+                ${PLANO_CAMPOS.map(c => `<td class="py-1 pr-2">${planoNum(l[c.k], c.dec)}${c.base && l[c.k] !== undefined && l[c.k] !== '' ? (() => { const dlt = Number(l[c.k]) - PLANO_BASE[c.base]; const bom = c.menor ? dlt < 0 : dlt > 0; return dlt ? `<div class="${bom ? 'text-green-600' : 'text-red-600'}">${dlt > 0 ? '+' : ''}${planoNum(dlt, c.dec)}</div>` : ''; })() : ''}</td>`).join('')}
+                <td class="py-1 pr-2 text-gray-500">${escapeHtml(l.obs || '')}</td>
+                ${juiz ? `<td class="py-1 no-print"><button onclick="planoExcluirLancamento('${l.id}')" class="text-red-500 hover:text-red-700" title="Excluir">✕</button></td>` : ''}
+            </tr>`).join('');
+
+            const formLanc = !juiz ? '' : `
+                <details class="mt-4 no-print"><summary class="cursor-pointer text-sm font-medium text-cyan-700">➕ Lançar números do painel de estatística do TJAL</summary>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+                        <label class="text-xs text-gray-600">Data da consulta<input id="plano-l-data" type="date" value="${planoHoje()}" class="w-full border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                        <label class="text-xs text-gray-600">Mês de referência (casos novos e baixas)<input id="plano-l-mesRef" type="month" class="w-full border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                        ${PLANO_CAMPOS.map(c => `<label class="text-xs text-gray-600">${c.r}<input id="plano-l-${c.k}" type="number" step="${c.dec ? '0.01' : '1'}" class="w-full border border-gray-300 rounded px-2 py-1 text-sm"></label>`).join('')}
+                        <label class="text-xs text-gray-600 col-span-2 md:col-span-4">Observação<input id="plano-l-obs" type="text" class="w-full border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-2">Preencha só o que consultou; campos vazios ficam de fora. Casos novos e baixas pedem o mês de referência.</p>
+                    <button onclick="planoSalvarLancamento()" class="mt-2 bg-cyan-600 text-white px-4 py-1.5 rounded text-sm hover:bg-cyan-700">Salvar lançamento</button>
+                </details>`;
+
+            // listas nominais
+            const abas = [['gabinete', 'Gabinete', r.gab.total - r.gab.resolvidos], ['cartorio', 'Cartório', r.cart.total - r.cart.resolvidos],
+                ['semLocal', 'Sem localização', r.sem.total - r.sem.resolvidos], ['risco', 'Risco (100 a 119 dias)', r.risco.length]];
+            let lista = planoAba === 'risco' ? r.risco.slice().sort((a, b) => b.dias - a.dias) : r.par.filter(i => i.localKey === planoAba).sort((a, b) => (a.resolvido - b.resolvido) || (b.dias - a.dias));
+            if (planoBusca) { const q = normalizarNumeroCNJ(planoBusca); lista = lista.filter(i => i.chave.includes(q)); }
+            const linhasLista = lista.map(i => {
+                const st = i.resolvido ? '<span class="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-800">resolvido</span>'
+                    : i.status === 'minutado' ? '<span class="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-800">minutado</span>'
+                    : '<span class="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-800">pendente</span>';
+                const marca = (i.localKey === 'cartorio' || i.localKey === 'semLocal')
+                    ? `<label class="text-xs text-gray-600 whitespace-nowrap no-print"><input type="checkbox" ${i.marca?.feito ? 'checked' : ''} onchange="planoMarcarCartorio('${i.chave}', this.checked)"> ${i.localKey === 'semLocal' ? 'regularizado' : 'cumprido'}</label>${i.marca?.feito ? `<div class="text-xs text-gray-400">${planoFmtData(i.marca.data)} · ${escapeHtml(i.marca.por || '')}</div>` : ''}`
+                    : (i.minutaRef ? `<div class="text-xs text-gray-500">${escapeHtml(i.minutaRef.tipoMinuta || '')} · ${escapeHtml(i.minutaRef.assessorNome || '')}</div>` : '');
+                return `<tr class="border-t border-gray-100"><td class="py-1.5 pr-3 font-mono text-xs">${escapeHtml(i.numero)}</td>
+                    <td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(i.classe || '')}</td>
+                    <td class="py-1.5 pr-3 text-xs">${i.dias} dias</td><td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(i.tipo || '')}</td>
+                    <td class="py-1.5 pr-3">${st}</td><td class="py-1.5">${marca}</td></tr>`;
+            }).join('') || '<tr><td colspan="6" class="py-2 text-sm text-gray-500">Nenhum processo.</td></tr>';
+
+            view.innerHTML = `
+                <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                    <div class="flex items-center justify-between flex-wrap gap-3">
+                        <div>
+                            <h2 class="text-xl font-semibold text-gray-800">Plano de Trabalho — Corregedoria</h2>
+                            <p class="text-sm text-gray-600">Autos 0000382-31.2026 · plano de 01/12/2026 · linha de base: ${PLANO_BASE.referencia}</p>
+                        </div>
+                        <button onclick="window.print()" class="no-print text-sm px-3 py-1.5 rounded bg-gray-100 text-gray-700 hover:bg-gray-200">🖨️ Imprimir relatório</button>
+                    </div>
+                    <div class="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded p-2 mt-3">
+                        💡 Julgamentos e processos do Gabinete atualizam sozinhos pelas minutas assinadas. Os processos do Cartório são marcados aqui pelo Gabinete.
+                        Os números do painel de estatística do TJAL (paralisados, metas, casos novos, baixas, IAD) entram pelos lançamentos do juiz.
+                        A lista de paralisados é a carga da Corregedoria do painel 180/120/100 (referência ${ACOMP_REFERENCIA}); nova carga atualiza esta aba.
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">${cards}</div>
+                <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-3">Cronograma</h3>
+                    <div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="text-xs text-gray-500 uppercase">
+                        <th class="pb-2 pr-3">Providência</th><th class="pb-2 pr-3">Responsável</th><th class="pb-2 pr-3">Prazo</th><th class="pb-2 pr-3">Situação</th><th class="pb-2 no-print"></th>
+                    </tr></thead><tbody>${linhasCron}</tbody></table></div>
+                </div>
+                <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-1">Quadro mensal</h3>
+                    <p class="text-xs text-gray-500 mb-3">Novembro de 2026 é a referência anterior ao plano. Metas internas: julgamentos acima dos casos novos; a partir de jan/2027, no mínimo ${PLANO_BAIXAS_MES} baixas por mês.</p>
+                    <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="text-xs text-gray-500 uppercase">
+                        <th class="pb-2 pr-3">Mês</th><th class="pb-2 pr-3">Sentenças assinadas (sistema)</th><th class="pb-2 pr-3">Casos novos</th><th class="pb-2 pr-3">Baixas</th><th class="pb-2">IAD do mês</th>
+                    </tr></thead><tbody>${linhasMes}</tbody></table></div>
+                </div>
+                <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-1">Indicadores do painel de estatística</h3>
+                    <p class="text-xs text-gray-500 mb-3">Linha de base: paralisados ${PLANO_BASE.paralisados120} · faixa de 90 dias ${PLANO_BASE.faixa90} · Meta 1 ${planoNum(PLANO_BASE.meta1Pct, true)}% (faltam ${PLANO_BASE.meta1Falta}) · Meta 2 ${planoNum(PLANO_BASE.meta2Pct, true)}% (faltam ${PLANO_BASE.meta2Falta}) · Meta 10 ${planoNum(PLANO_BASE.meta10Pct, true)}% · IAD ${planoNum(PLANO_BASE.iadPct, true)}% (${planoNum(PLANO_BASE.casosNovos)} casos novos; ${planoNum(PLANO_BASE.baixas)} baixas). Abaixo de cada número, a diferença para a base.</p>
+                    <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr class="text-gray-500 uppercase">
+                        <th class="pb-2 pr-2">Consulta</th>${PLANO_CAMPOS.map(c => `<th class="pb-2 pr-2">${c.r}</th>`).join('')}<th class="pb-2 pr-2">Obs.</th>${juiz ? '<th class="no-print"></th>' : ''}
+                    </tr></thead><tbody>${linhasLanc || `<tr><td colspan="${PLANO_CAMPOS.length + 3}" class="py-2 text-gray-500">Nenhum lançamento ainda.</td></tr>`}</tbody></table></div>
+                    ${formLanc}
+                </div>
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+                        <h3 class="text-lg font-semibold text-gray-800">Processos paralisados</h3>
+                        <input type="text" value="${escapeHtml(planoBusca)}" placeholder="Buscar nº do processo" oninput="planoBusca = this.value; renderPlanoCgj(); const e = document.getElementById('plano-busca'); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); }" id="plano-busca"
+                            class="border border-gray-300 rounded-md px-3 py-1 text-sm no-print">
+                    </div>
+                    <div class="flex gap-2 flex-wrap mb-3 no-print">${abas.map(([k, rot, n]) => `<button onclick="planoAba='${k}'; renderPlanoCgj()" class="px-3 py-1.5 rounded-md text-sm ${planoAba === k ? 'bg-cyan-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}">${rot} (${n})</button>`).join('')}</div>
+                    ${planoAba === 'risco' ? '<p class="text-xs text-gray-500 mb-2">Processos da carga com 100 a 119 dias, ainda não resolvidos: entram na faixa de 120 dias se não forem movimentados. O plano manda impulsionar todo processo que chegar a 75 dias.</p>' : ''}
+                    <div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="text-xs text-gray-500 uppercase">
+                        <th class="pb-2 pr-3">Processo</th><th class="pb-2 pr-3">Classe</th><th class="pb-2 pr-3">Parado</th><th class="pb-2 pr-3">Ato</th><th class="pb-2 pr-3">Situação</th><th class="pb-2"></th>
+                    </tr></thead><tbody>${linhasLista}</tbody></table></div>
+                </div>`;
+            criarIcones();
+        }
+
+        // ---------- gravações (planoCgj/) ----------
+        function planoGravar(caminho, valor, msg) {
+            if (!database) { showNotification('Sem conexão com o banco de dados.', 'error'); return Promise.resolve(); }
+            return database.ref('planoCgj/' + caminho).set(valor)
+                .then(() => { if (msg) showNotification(msg, 'success'); })
+                .catch(() => showNotification('⚠️ Não foi possível salvar. Verifique a conexão.', 'error'));
+        }
+
+        function planoMudarStatus(id, status) {
+            if (!status) return;
+            const atual = planoCgj.providencias?.[id] || {};
+            planoGravar('providencias/' + id, { ...atual, status, atualizadoEm: planoHoje(), por: currentUser.nome,
+                feitoEm: status === 'feito' ? (atual.feitoEm || planoHoje()) : null }, 'Situação atualizada.');
+        }
+
+        function planoEditarNota(id) {
+            const atual = planoCgj.providencias?.[id] || {};
+            const nota = prompt('Anotação da providência (deixe vazio para apagar):', atual.nota || '');
+            if (nota === null) return;
+            planoGravar('providencias/' + id, { ...atual, nota: nota.trim() || null, atualizadoEm: planoHoje(), por: currentUser.nome }, 'Anotação salva.');
+        }
+
+        function planoRegistrarVarredura() {
+            planoGravar('providencias/p10/varreduras/' + planoHoje(), currentUser.nome, 'Varredura de hoje registrada.');
+        }
+
+        function planoMarcarCartorio(chave, feito) {
+            planoGravar('cartorio/' + chave, feito ? { feito: true, data: planoHoje(), por: currentUser.nome } : null,
+                feito ? 'Marcado como cumprido.' : 'Marca retirada.');
+        }
+
+        function planoSalvarLancamento() {
+            const val = (id) => document.getElementById('plano-l-' + id)?.value ?? '';
+            const l = { data: val('data') || planoHoje(), lancadoPor: currentUser.nome, lancadoEm: new Date().toISOString() };
+            const mesRef = val('mesRef'); if (mesRef) l.mesRef = mesRef;
+            let algum = false;
+            PLANO_CAMPOS.forEach(c => { const v = val(c.k); if (v !== '') { l[c.k] = Number(v); algum = true; } });
+            const obs = val('obs').trim(); if (obs) l.obs = obs;
+            if (!algum) { showNotification('Preencha ao menos um número.', 'error'); return; }
+            if ((l.casosNovosMes !== undefined || l.baixasMes !== undefined) && !l.mesRef) { showNotification('Casos novos e baixas precisam do mês de referência.', 'error'); return; }
+            if (!database) return;
+            database.ref('planoCgj/lancamentos').push(l)
+                .then(() => showNotification('Lançamento salvo.', 'success'))
+                .catch(() => showNotification('⚠️ Não foi possível salvar o lançamento.', 'error'));
+        }
+
+        function planoExcluirLancamento(id) {
+            if (!confirm('Excluir este lançamento?')) return;
+            planoGravar('lancamentos/' + id, null, 'Lançamento excluído.');
+        }
+
         // ==================== FIREBASE ====================
 
         function setupFirebaseListeners() {
@@ -9899,6 +10267,7 @@
                     if (currentView === 'calendario') renderCalendario();
                     if (currentView === 'meta180') renderMeta180();
                     if (currentView === 'meta2') renderMeta2Painel();
+                    if (currentView === 'planocgj') renderPlanoCgj();
 
                     // aba Gabinete: situação no sistema de cada processo da esteira
                     if (currentView === 'gabinete') gabAtualizar();
@@ -9916,6 +10285,12 @@
                         statusDiv.innerHTML = '<div class="bg-red-600 text-white px-3 py-1 rounded-full text-sm font-medium pulse">🔒 Banco bloqueado — regras do Firebase expiradas</div>';
                     }
                     showNotification('⚠️ O banco de dados NEGOU o acesso — as regras do Firebase provavelmente expiraram (modo de teste dura 30 dias). Nada foi apagado: publique novas regras no console do Firebase (Realtime Database → Regras) e os dados voltam. NÃO registre minutas até corrigir.', 'error');
+                });
+
+                // Plano de trabalho da Corregedoria (aba Plano CGJ)
+                database.ref('planoCgj').on('value', (snapshot) => {
+                    planoCgj = { providencias: {}, lancamentos: {}, cartorio: {}, ...(snapshot.val() || {}) };
+                    if (currentView === 'planocgj') renderPlanoCgj();
                 });
 
                 // Listener dos contadores manuais das metas do magistrado
