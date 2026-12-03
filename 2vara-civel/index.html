@@ -10856,7 +10856,7 @@
         function relIniciarDashboards() {
             if (relDashListener || !database) return;
             relDashListener = true;
-            database.ref('relatoriosDashboards').on('value', (s) => { relDashboards = s.val() || {}; if (currentView === 'relatorios' && rel.aba === 'dash' && !rel.editando) relRender(); },
+            database.ref('relatoriosDashboards').on('value', (s) => { relDashboards = s.val() || {}; if (currentView === 'relatorios' && rel.aba === 'dash' && !rel.editando && !document.getElementById('rel-analitico')?.contains(document.activeElement)) relRender(); },
                 (e) => log('Erro ao ler relatoriosDashboards', e));
         }
         function relMeusDashboards() {
@@ -10945,16 +10945,27 @@
         }
 
         // ---------- tela ----------
-        function relSet(k, v) { rel[k] = v; relGuardarEstado(); relRender(); }
-        function relSetSub(grupo, k, v) { rel[grupo][k] = v; relGuardarEstado(); relRender(); }
+        function relSet(k, v, quieto = false) { rel[k] = v; relGuardarEstado(); if (!quieto) relRender(); }
+        function relSetSub(grupo, k, v, quieto = false) { rel[grupo][k] = v; relGuardarEstado(); if (!quieto) relRender(); }
         function relAlternar(k, v) { const a = new Set(rel[k]); a.has(v) ? a.delete(v) : a.add(v); rel[k] = [...a]; relGuardarEstado(); relRender(); }
         function relMostrarClassico() { rel.aba = 'classico'; relGuardarEstado(); relRender(); }
 
         function relSelect(valor, opcoes, onchange, extra = '') {
             return `<select class="border border-gray-300 rounded-md px-2 py-1 text-sm bg-white" onchange="${onchange}" ${extra}>${Object.entries(opcoes).map(([k, v]) => `<option value="${escapeAttr(k)}" ${String(valor) === String(k) ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}</select>`;
         }
+        // 03/12/2026: a data só vale ao sair do campo, com Enter ou em "Aplicar". Antes cada mudança redesenhava o
+        // painel e o campo perdia o foco enquanto o ano era digitado.
+        let relDatasMudou = false;
+        function relDatasAplicar(forcar = false) {
+            if (!relDatasMudou && !forcar) return;
+            relDatasMudou = false;
+            relRender();
+        }
         function relDatas(preset, ini, fim, onIni, onFim) {
-            return preset === 'custom' ? `<input type="date" value="${escapeAttr(ini || '')}" onchange="${onIni}" class="border border-gray-300 rounded-md px-2 py-1 text-sm"> a <input type="date" value="${escapeAttr(fim || '')}" onchange="${onFim}" class="border border-gray-300 rounded-md px-2 py-1 text-sm">` : '';
+            if (preset !== 'custom') return '';
+            const quieto = h => h.startsWith('relWidgetCampo') ? h.replace(/\)$/, ', false)') : h.replace(/\)$/, ', true)');
+            const campo = (v, h, rot) => `<input type="date" value="${escapeAttr(v || '')}" aria-label="${rot}" min="2000-01-01" max="2099-12-31" onchange="${quieto(h)}; relDatasMudou = true" onblur="relDatasAplicar()" onkeydown="if (event.key === 'Enter') this.blur()" class="border border-gray-300 rounded-md px-2 py-1 text-sm">`;
+            return `${campo(ini, onIni, 'Data inicial')} a ${campo(fim, onFim, 'Data final')} <button type="button" onmousedown="event.preventDefault()" onclick="relDatasAplicar(true)" class="text-xs px-2 py-1 rounded bg-cyan-700 text-white hover:bg-cyan-800">Aplicar</button>`;
         }
         function relFiltrosHTML() {
             const pessoas = ['juiz', 'assessor1', 'assessor2', 'claude_ia'];
@@ -11077,6 +11088,7 @@
             const alvo = document.getElementById('rel-analitico');
             const classico = document.getElementById('relatorio-content');
             if (!alvo) return;
+            relDatasMudou = false;
             relIniciarDashboards();
             const abas = [['visao', 'Visão por tipo'], ['comparar', 'Tabelas comparativas'], ['dash', 'Dashboards'], ['classico', 'Relatórios semanal / mensal']];
             const nav = `<div class="flex flex-wrap gap-1 border-b border-gray-200 mb-4 no-print" role="tablist">${abas.map(([k, r]) => `<button role="tab" aria-selected="${rel.aba === k}" onclick="relSet('aba', '${k}')" class="px-4 py-2 text-sm font-medium border-b-2 ${rel.aba === k ? 'border-cyan-600 text-cyan-800' : 'border-transparent text-gray-500 hover:text-gray-700'}">${r}</button>`).join('')}</div>`;
@@ -11108,7 +11120,7 @@
                     if (currentView === 'meta180') renderMeta180();
                     if (currentView === 'meta2') renderMeta2Painel();
                     if (currentView === 'planocgj') renderPlanoCgj();
-                    if (currentView === 'relatorios' && rel.aba !== 'classico' && !rel.editando) relRender();
+                    if (currentView === 'relatorios' && rel.aba !== 'classico' && !rel.editando && !document.getElementById('rel-analitico')?.contains(document.activeElement)) relRender();
 
                     // aba Gabinete: situação no sistema de cada processo da esteira
                     if (currentView === 'gabinete') gabAtualizar();
