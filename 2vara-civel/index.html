@@ -680,6 +680,7 @@
                         </button>
                     </div>
                 </div>
+                <div id="rel-analitico"></div>
                 <div id="relatorio-content"></div>
             </div>
         </div>
@@ -10597,6 +10598,501 @@
             planoGravar('lancamentos/' + id, null, 'Lançamento excluído.');
         }
 
+        // ==================== PAINEL ANALÍTICO DOS RELATÓRIOS (03/12/2026) ====================
+        // Pedido do juiz: minutas por tipo (inclusive as dele e as do Claude), tabelas comparativas e
+        // dashboards montados pelo usuário. Só lê `minutas`; os dashboards ficam em relatoriosDashboards/<id>
+        // (dono = usuário que criou; "compartilhado" deixa a equipe ver). Exclusão é lógica (excluido: true).
+
+        const REL_TIPOS = ['Despacho', 'Decisão', 'Sentença'];
+        const REL_COR_TIPO = { 'Despacho': '#3b82f6', 'Decisão': '#f59e0b', 'Sentença': '#16a34a', 'Outro': '#9ca3af' };
+        const REL_COR_PESSOA = { assessor1: '#0891b2', assessor2: '#db2777', juiz: '#7c3aed', claude_ia: '#64748b', outro: '#9ca3af' };
+        const REL_PALETA = ['#0891b2', '#db2777', '#7c3aed', '#f59e0b', '#16a34a', '#3b82f6', '#dc2626', '#64748b', '#0d9488', '#a16207'];
+        const REL_ORIGEM = { manual: 'Registro manual', painel_180_120_100: 'Painel 180/120/100', painel_meta2: 'Painel da Meta 2', 'painel-gabinete': 'Aba Gabinete (lançada pelo juiz)', 'gabinete-auto': 'Executor do gabinete' };
+        const REL_DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+        const REL_DIMENSOES = {
+            pessoa: 'Quem minutou', tipo: 'Tipo de minuta', categoria: 'Categoria', origem: 'Origem', status: 'Situação',
+            mes: 'Mês', semana: 'Semana', dia: 'Dia', diaSemana: 'Dia da semana'
+        };
+        const REL_PERIODOS = {
+            semana: 'Esta semana', semanaAnterior: 'Semana passada', mes: 'Este mês', mesAnterior: 'Mês passado',
+            d30: 'Últimos 30 dias', d90: 'Últimos 90 dias', trimestre: 'Este trimestre', ano: 'Este ano', tudo: 'Tudo', custom: 'Personalizado'
+        };
+        const REL_VISUAIS = { tabela: 'Tabela', barras: 'Barras empilhadas', linha: 'Linha (evolução)', calor: 'Mapa de calor', cartoes: 'Cartões (totais)', comparativo: 'Período × período' };
+
+        let rel = {
+            aba: 'visao', periodo: 'mes', ini: '', fim: '', pessoas: [], tipos: [], status: 'validas',
+            piv: { linha: 'pessoa', coluna: 'tipo', visual: 'tabela', medida: 'contagem' },
+            cmp: { a: 'mes', b: 'mesAnterior', aIni: '', aFim: '', bIni: '', bFim: '', linha: 'pessoa' },
+            dashAtivo: '', editando: null
+        };
+        try { const salvo = JSON.parse(localStorage.getItem('rel-estado') || 'null'); if (salvo) rel = { ...rel, ...salvo, editando: null }; } catch (e) { /* ignorado */ }
+        function relGuardarEstado() { try { const { editando, ...r } = rel; localStorage.setItem('rel-estado', JSON.stringify(r)); } catch (e) { /* ignorado */ } }
+        let relDashboards = {};
+        let relDashListener = false;
+
+        // ---------- normalização ----------
+        function relPessoaDe(m) {
+            const id = m.assessorId, nome = m.assessorNome || '';
+            if (id === 'assessor1' || nome.includes('Gilbert')) return 'assessor1';
+            if (id === 'assessor2' || nome.includes('Laíse')) return 'assessor2';
+            if (id === 'juiz') return 'juiz';
+            if (id === 'claude_ia') return 'claude_ia';
+            return 'outro';
+        }
+        function relNomePessoa(k) {
+            if (k === 'juiz') return 'Juiz';
+            if (k === 'claude_ia') return 'Claude (IA)';
+            if (assessores[k]?.nome) return assessores[k].nome.split(' ')[0];
+            return 'Outros';
+        }
+        function relTipoDe(m) { return REL_TIPOS.includes(m.tipoMinuta) ? m.tipoMinuta : 'Outro'; }
+        function relSemanaDe(data) { const d = parseDataLocal(data); return d ? dataLocalISO(getInicioSemana(d)) : ''; }
+        function relFmtData(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (s || ''); }
+        const REL_MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+        // valores de uma minuta numa dimensão (categoria pode ter mais de um)
+        function relValores(m, dim) {
+            switch (dim) {
+                case 'pessoa': return [relPessoaDe(m)];
+                case 'tipo': return [relTipoDe(m)];
+                case 'categoria': { const c = normalizarCategorias(m); return c.length ? c : ['sem_categoria']; }
+                case 'origem': return [REL_ORIGEM[m.origem] ? m.origem : 'manual'];
+                case 'status': return [m.status === 'assinada' ? 'assinada' : 'pendente'];
+                case 'mes': return [String(m.data || '').slice(0, 7)];
+                case 'semana': return [relSemanaDe(m.data)];
+                case 'dia': return [String(m.data || '').slice(0, 10)];
+                case 'diaSemana': { const d = parseDataLocal(m.data); return [d ? String(d.getDay()) : '']; }
+                default: return [''];
+            }
+        }
+        function relRotulo(dim, v) {
+            switch (dim) {
+                case 'pessoa': return relNomePessoa(v);
+                case 'categoria': return v === 'sem_categoria' ? 'Sem categoria' : (categorias[v]?.nome || v);
+                case 'origem': return REL_ORIGEM[v] || v;
+                case 'status': return v === 'assinada' ? 'Assinada' : 'Pendente de assinatura';
+                case 'mes': { const [a, mm] = v.split('-'); return mm ? `${REL_MESES[Number(mm) - 1]}/${a}` : v; }
+                case 'semana': return v ? 'sem. ' + relFmtData(v).slice(0, 5) : v;
+                case 'dia': return relFmtData(v);
+                case 'diaSemana': return REL_DIAS_SEMANA[Number(v)] || v;
+                default: return v;
+            }
+        }
+        function relOrdem(dim, vals) {
+            const ordemFixa = {
+                pessoa: ['juiz', 'assessor1', 'assessor2', 'claude_ia', 'outro'], tipo: [...REL_TIPOS, 'Outro'],
+                status: ['assinada', 'pendente'], diaSemana: ['1', '2', '3', '4', '5', '6', '0'], origem: Object.keys(REL_ORIGEM)
+            }[dim];
+            if (ordemFixa) return vals.slice().sort((a, b) => ordemFixa.indexOf(a) - ordemFixa.indexOf(b));
+            if (dim === 'categoria') return vals.slice().sort((a, b) => relRotulo(dim, a).localeCompare(relRotulo(dim, b)));
+            return vals.slice().sort();
+        }
+        function relCor(dim, v, i) {
+            if (dim === 'tipo') return REL_COR_TIPO[v] || REL_PALETA[i % REL_PALETA.length];
+            if (dim === 'pessoa') return REL_COR_PESSOA[v] || REL_PALETA[i % REL_PALETA.length];
+            return REL_PALETA[i % REL_PALETA.length];
+        }
+
+        // ---------- período e filtro ----------
+        function relIntervalo(preset, ini, fim) {
+            const hoje = getDataHoraBrasilia();
+            const d = (y, m, dd) => new Date(y, m, dd);
+            const y = hoje.getFullYear(), mo = hoje.getMonth();
+            let a, b;
+            switch (preset) {
+                case 'semana': a = getInicioSemana(hoje); b = getFimSemana(hoje); break;
+                case 'semanaAnterior': { const s = getInicioSemana(hoje); a = d(s.getFullYear(), s.getMonth(), s.getDate() - 7); b = d(s.getFullYear(), s.getMonth(), s.getDate() - 1); break; }
+                case 'mes': a = d(y, mo, 1); b = d(y, mo + 1, 0); break;
+                case 'mesAnterior': a = d(y, mo - 1, 1); b = d(y, mo, 0); break;
+                case 'd30': a = d(y, mo, hoje.getDate() - 29); b = hoje; break;
+                case 'd90': a = d(y, mo, hoje.getDate() - 89); b = hoje; break;
+                case 'trimestre': { const t = Math.floor(mo / 3) * 3; a = d(y, t, 1); b = d(y, t + 3, 0); break; }
+                case 'ano': a = d(y, 0, 1); b = d(y, 11, 31); break;
+                case 'tudo': return { ini: '0000-01-01', fim: '9999-12-31', rotulo: 'Todo o período' };
+                default: {
+                    const i = ini || dataLocalISO(d(y, mo, 1)), f = fim || dataLocalISO(hoje);
+                    return { ini: i, fim: f, rotulo: `${relFmtData(i)} a ${relFmtData(f)}` };
+                }
+            }
+            const i = dataLocalISO(a), f = dataLocalISO(b);
+            return { ini: i, fim: f, rotulo: `${REL_PERIODOS[preset]} (${relFmtData(i)} a ${relFmtData(f)})` };
+        }
+        function relFiltrar(f) {
+            const iv = relIntervalo(f.periodo, f.ini, f.fim);
+            const lista = Object.values(minutas || {}).filter(m => {
+                if (!m || typeof m !== 'object' || !m.data || m.status === 'excluida') return false;
+                const dia = String(m.data).slice(0, 10);
+                if (dia < iv.ini || dia > iv.fim) return false;
+                if (f.status === 'assinadas' && m.status !== 'assinada') return false;
+                if (f.pessoas?.length && !f.pessoas.includes(relPessoaDe(m))) return false;
+                if (f.tipos?.length && !f.tipos.includes(relTipoDe(m))) return false;
+                return true;
+            });
+            return { lista, iv };
+        }
+
+        // ---------- tabela dinâmica ----------
+        // conta minutas por linha x coluna; totais contam minutas distintas (categoria pode repetir)
+        function relPivot(lista, dimL, dimC) {
+            const cel = {}, totL = {}, totC = {}, linhas = new Set(), colunas = new Set();
+            lista.forEach(m => {
+                const ls = relValores(m, dimL), cs = dimC ? relValores(m, dimC) : ['_'];
+                ls.forEach(l => { linhas.add(l); totL[l] = (totL[l] || 0) + 1; });
+                cs.forEach(c => { colunas.add(c); totC[c] = (totC[c] || 0) + 1; });
+                ls.forEach(l => cs.forEach(c => { const k = l + '\u0001' + c; cel[k] = (cel[k] || 0) + 1; }));
+            });
+            if (dimC === 'tipo') REL_TIPOS.forEach(t => colunas.add(t));
+            return { linhas: relOrdem(dimL, [...linhas]), colunas: dimC ? relOrdem(dimC, [...colunas]) : ['_'], v: (l, c) => cel[l + '\u0001' + c] || 0, totL, totC, total: lista.length };
+        }
+        function relPct(n, d) { return d ? (Math.round(n / d * 1000) / 10).toLocaleString('pt-BR') + '%' : '—'; }
+        function relTabelaHTML(p, dimL, dimC, medida = 'contagem', id = '') {
+            const fmt = (n, l, c) => medida === 'linha' ? relPct(n, p.totL[l]) : medida === 'coluna' ? relPct(n, p.totC[c]) : medida === 'total' ? relPct(n, p.total) : n.toLocaleString('pt-BR');
+            const semCol = !dimC;
+            return `<div class="overflow-x-auto"><table ${id ? `id="${id}"` : ''} class="min-w-full text-sm border border-gray-200">
+                <thead class="bg-gray-50"><tr><th class="text-left px-3 py-2 border-b">${escapeHtml(REL_DIMENSOES[dimL])}${semCol ? '' : ' \\ ' + escapeHtml(REL_DIMENSOES[dimC])}</th>
+                ${semCol ? '' : p.colunas.map(c => `<th class="text-right px-3 py-2 border-b whitespace-nowrap">${escapeHtml(relRotulo(dimC, c))}</th>`).join('')}
+                <th class="text-right px-3 py-2 border-b bg-gray-100">Total</th><th class="text-right px-3 py-2 border-b bg-gray-100">% do total</th></tr></thead>
+                <tbody>${p.linhas.map(l => `<tr class="border-b border-gray-100 hover:bg-gray-50"><td class="px-3 py-1.5 font-medium text-gray-800 whitespace-nowrap">${escapeHtml(relRotulo(dimL, l))}</td>
+                    ${semCol ? '' : p.colunas.map(c => `<td class="text-right px-3 py-1.5 tabular-nums">${fmt(p.v(l, c), l, c)}</td>`).join('')}
+                    <td class="text-right px-3 py-1.5 font-semibold bg-gray-50 tabular-nums">${(p.totL[l] || 0).toLocaleString('pt-BR')}</td>
+                    <td class="text-right px-3 py-1.5 bg-gray-50 text-gray-600 tabular-nums">${relPct(p.totL[l] || 0, p.total)}</td></tr>`).join('') || `<tr><td colspan="${p.colunas.length + 3}" class="px-3 py-3 text-gray-500">Nenhuma minuta no período.</td></tr>`}</tbody>
+                <tfoot class="bg-gray-100 font-semibold"><tr><td class="px-3 py-2">Total</td>
+                    ${semCol ? '' : p.colunas.map(c => `<td class="text-right px-3 py-2 tabular-nums">${(p.totC[c] || 0).toLocaleString('pt-BR')}</td>`).join('')}
+                    <td class="text-right px-3 py-2 tabular-nums">${p.total.toLocaleString('pt-BR')}</td><td class="text-right px-3 py-2">100%</td></tr></tfoot>
+            </table></div>
+            ${dimL === 'categoria' || dimC === 'categoria' ? '<p class="text-xs text-gray-500 mt-1">Uma minuta pode ter mais de uma categoria: as células somam mais que o total, que conta cada minuta uma vez.</p>' : ''}`;
+        }
+        function relCalorHTML(p, dimL, dimC) {
+            const max = Math.max(1, ...p.linhas.flatMap(l => p.colunas.map(c => p.v(l, c))));
+            return `<div class="overflow-x-auto"><table class="text-xs border-collapse"><thead><tr><th></th>${p.colunas.map(c => `<th class="px-2 py-1 font-medium text-gray-600 whitespace-nowrap">${escapeHtml(relRotulo(dimC, c))}</th>`).join('')}</tr></thead>
+                <tbody>${p.linhas.map(l => `<tr><th class="text-left pr-3 py-1 font-medium text-gray-700 whitespace-nowrap">${escapeHtml(relRotulo(dimL, l))}</th>${p.colunas.map(c => {
+                    const n = p.v(l, c), a = n / max;
+                    return `<td class="text-center px-2 py-1.5 border border-white tabular-nums" style="background:rgba(8,145,178,${(0.08 + a * 0.85).toFixed(2)});color:${a > 0.55 ? '#fff' : '#1f2937'}" title="${escapeAttr(relRotulo(dimL, l) + ' · ' + relRotulo(dimC, c) + ': ' + n)}">${n || ''}</td>`;
+                }).join('')}</tr>`).join('')}</tbody></table></div>`;
+        }
+        // barras horizontais empilhadas (uma barra por linha, segmentos pelas colunas)
+        function relBarrasHTML(p, dimL, dimC) {
+            const max = Math.max(1, ...p.linhas.map(l => p.totL[l] || 0));
+            const legenda = dimC ? `<div class="flex flex-wrap gap-3 text-xs text-gray-600 mb-2">${p.colunas.map((c, i) => `<span class="inline-flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-sm" style="background:${relCor(dimC, c, i)}"></span>${escapeHtml(relRotulo(dimC, c))}</span>`).join('')}</div>` : '';
+            return legenda + `<div class="space-y-1.5">${p.linhas.map(l => {
+                const tot = p.totL[l] || 0;
+                const segs = dimC && dimC !== 'categoria' ? p.colunas.map((c, i) => { const n = p.v(l, c); return n ? `<div style="width:${(n / tot * 100).toFixed(2)}%;background:${relCor(dimC, c, i)}" class="h-full" title="${escapeAttr(relRotulo(dimC, c) + ': ' + n)}"></div>` : ''; }).join('')
+                    : `<div class="h-full w-full" style="background:${relCor(dimL, l, p.linhas.indexOf(l))}"></div>`;
+                return `<div class="flex items-center gap-2 text-sm"><span class="w-40 shrink-0 truncate text-gray-700" title="${escapeAttr(relRotulo(dimL, l))}">${escapeHtml(relRotulo(dimL, l))}</span>
+                    <div class="flex-1 bg-gray-100 rounded h-5 overflow-hidden"><div class="flex h-full" style="width:${(tot / max * 100).toFixed(2)}%">${segs}</div></div>
+                    <span class="w-12 text-right font-semibold tabular-nums">${tot}</span></div>`;
+            }).join('') || '<p class="text-sm text-gray-500">Nenhuma minuta no período.</p>'}</div>`;
+        }
+        // linha: eixo x = linhas da tabela (de preferência tempo); uma série por coluna
+        function relLinhaHTML(p, dimL, dimC) {
+            const xs = p.linhas;
+            if (!xs.length) return '<p class="text-sm text-gray-500">Nenhuma minuta no período.</p>';
+            const series = dimC ? p.colunas.map((c, i) => ({ nome: relRotulo(dimC, c), cor: relCor(dimC, c, i), ys: xs.map(x => p.v(x, c)) }))
+                : [{ nome: 'Total', cor: '#0891b2', ys: xs.map(x => p.totL[x] || 0) }];
+            const W = 720, H = 220, mL = 34, mB = 34, mT = 10, mR = 10;
+            const max = Math.max(1, ...series.flatMap(s => s.ys));
+            const sx = i => mL + (xs.length === 1 ? (W - mL - mR) / 2 : i * (W - mL - mR) / (xs.length - 1));
+            const sy = v => mT + (H - mT - mB) * (1 - v / max);
+            const passo = Math.ceil(xs.length / 12);
+            const grade = [0, 0.25, 0.5, 0.75, 1].map(f => { const v = Math.round(max * f); return `<line x1="${mL}" x2="${W - mR}" y1="${sy(v)}" y2="${sy(v)}" stroke="#e5e7eb"/><text x="${mL - 4}" y="${sy(v) + 3}" font-size="10" text-anchor="end" fill="#6b7280">${v}</text>`; }).join('');
+            const rot = xs.map((x, i) => i % passo ? '' : `<text x="${sx(i)}" y="${H - mB + 14}" font-size="10" text-anchor="middle" fill="#6b7280">${escapeHtml(relRotulo(dimL, x))}</text>`).join('');
+            const linhas = series.map(s => `<polyline fill="none" stroke="${s.cor}" stroke-width="2" points="${s.ys.map((y, i) => `${sx(i).toFixed(1)},${sy(y).toFixed(1)}`).join(' ')}"/>` +
+                s.ys.map((y, i) => `<circle cx="${sx(i).toFixed(1)}" cy="${sy(y).toFixed(1)}" r="2.5" fill="${s.cor}"><title>${escapeHtml(s.nome + ' · ' + relRotulo(dimL, xs[i]) + ': ' + y)}</title></circle>`).join('')).join('');
+            const legenda = `<div class="flex flex-wrap gap-3 text-xs text-gray-600 mb-1">${series.map(s => `<span class="inline-flex items-center gap-1"><span class="inline-block w-3 h-0.5" style="background:${s.cor}"></span>${escapeHtml(s.nome)}</span>`).join('')}</div>`;
+            return legenda + `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Evolução">${grade}${rot}${linhas}</svg>`;
+        }
+        function relCartoesHTML(lista, iv) {
+            const n = t => lista.filter(m => relTipoDe(m) === t).length;
+            const a = parseDataLocal(iv.ini), b = parseDataLocal(iv.fim);
+            const hoje = getDataHoraBrasilia();
+            const du = a && b && iv.ini !== '0000-01-01' ? calcularDiasUteis(a, b > hoje ? hoje : b) : 0;
+            const card = (rot, v, cor, sub = '') => `<div class="rounded-lg border border-gray-200 p-3"><div class="text-xs text-gray-500">${rot}</div><div class="text-2xl font-bold tabular-nums" style="color:${cor}">${v.toLocaleString('pt-BR')}</div>${sub ? `<div class="text-xs text-gray-500">${sub}</div>` : ''}</div>`;
+            return `<div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                ${card('Minutas', lista.length, '#111827', du ? `${(lista.length / du).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} por dia útil (${du} dias)` : '')}
+                ${REL_TIPOS.map(t => card(t === 'Decisão' ? 'Decisões' : t + 's', n(t), REL_COR_TIPO[t], relPct(n(t), lista.length))).join('')}
+                ${card('Assinadas', lista.filter(m => m.status === 'assinada').length, '#0f766e', `${lista.filter(m => m.status !== 'assinada').length} pendentes`)}
+            </div>`;
+        }
+        // período × período
+        function relComparativoHTML(base, cfg) {
+            const A = relFiltrar({ ...base, periodo: cfg.a, ini: cfg.aIni, fim: cfg.aFim });
+            const B = relFiltrar({ ...base, periodo: cfg.b, ini: cfg.bIni, fim: cfg.bFim });
+            const pa = relPivot(A.lista, cfg.linha, null), pb = relPivot(B.lista, cfg.linha, null);
+            const linhas = relOrdem(cfg.linha, [...new Set([...pa.linhas, ...pb.linhas, ...(cfg.linha === 'tipo' ? REL_TIPOS : [])])]);
+            const delta = (x, y) => { const d = x - y; const cls = d > 0 ? 'text-green-700' : d < 0 ? 'text-red-700' : 'text-gray-500'; return `<td class="text-right px-3 py-1.5 tabular-nums ${cls}">${d > 0 ? '+' : ''}${d}</td><td class="text-right px-3 py-1.5 tabular-nums ${cls}">${y ? (d > 0 ? '+' : '') + relPct(d, y) : '—'}</td>`; };
+            return `<div class="overflow-x-auto"><table class="min-w-full text-sm border border-gray-200"><thead class="bg-gray-50"><tr>
+                <th class="text-left px-3 py-2 border-b">${escapeHtml(REL_DIMENSOES[cfg.linha])}</th>
+                <th class="text-right px-3 py-2 border-b" title="${escapeAttr(A.iv.rotulo)}">A: ${escapeHtml(REL_PERIODOS[cfg.a] || '')}</th>
+                <th class="text-right px-3 py-2 border-b" title="${escapeAttr(B.iv.rotulo)}">B: ${escapeHtml(REL_PERIODOS[cfg.b] || '')}</th>
+                <th class="text-right px-3 py-2 border-b">A − B</th><th class="text-right px-3 py-2 border-b">Variação</th></tr></thead>
+                <tbody>${linhas.map(l => `<tr class="border-b border-gray-100"><td class="px-3 py-1.5 font-medium">${escapeHtml(relRotulo(cfg.linha, l))}</td><td class="text-right px-3 py-1.5 tabular-nums">${pa.totL[l] || 0}</td><td class="text-right px-3 py-1.5 tabular-nums">${pb.totL[l] || 0}</td>${delta(pa.totL[l] || 0, pb.totL[l] || 0)}</tr>`).join('')}</tbody>
+                <tfoot class="bg-gray-100 font-semibold"><tr><td class="px-3 py-2">Total</td><td class="text-right px-3 py-2">${A.lista.length}</td><td class="text-right px-3 py-2">${B.lista.length}</td>${delta(A.lista.length, B.lista.length)}</tr></tfoot>
+            </table></div><p class="text-xs text-gray-500 mt-1">A: ${escapeHtml(A.iv.rotulo)} · B: ${escapeHtml(B.iv.rotulo)}</p>`;
+        }
+        // um bloco visual (usado na tabela comparativa e nos dashboards)
+        function relVisualHTML(w, idTabela = '') {
+            const f = { periodo: w.periodo || 'mes', ini: w.ini, fim: w.fim, pessoas: w.pessoas || [], tipos: w.tipos || [], status: w.status || 'validas' };
+            if (w.visual === 'comparativo') return relComparativoHTML(f, { a: w.cmpA || 'mes', b: w.cmpB || 'mesAnterior', aIni: w.aIni, aFim: w.aFim, bIni: w.bIni, bFim: w.bFim, linha: w.linha || 'pessoa' });
+            const { lista, iv } = relFiltrar(f);
+            if (w.visual === 'cartoes') return relCartoesHTML(lista, iv);
+            const dimC = w.coluna && w.coluna !== w.linha ? w.coluna : null;
+            const p = relPivot(lista, w.linha || 'pessoa', dimC);
+            if (w.visual === 'barras') return relBarrasHTML(p, w.linha, dimC);
+            if (w.visual === 'linha') return relLinhaHTML(p, w.linha, dimC);
+            if (w.visual === 'calor' && dimC) return relCalorHTML(p, w.linha, dimC);
+            return relTabelaHTML(p, w.linha || 'pessoa', dimC, w.medida || 'contagem', idTabela);
+        }
+
+        // ---------- exportação ----------
+        function relExportar(idTabela, nome) {
+            const t = document.getElementById(idTabela);
+            if (!t) { showNotification('Gere a tabela antes de exportar.', 'warning'); return; }
+            if (typeof XLSX === 'undefined') { showNotification('Biblioteca de planilhas indisponível.', 'error'); return; }
+            const wb = XLSX.utils.table_to_book(t, { sheet: 'Relatório', raw: false });
+            XLSX.writeFile(wb, `${nome}-${hojeLocal()}.xlsx`);
+        }
+
+        // ---------- dashboards (Firebase relatoriosDashboards/<id>) ----------
+        function relIniciarDashboards() {
+            if (relDashListener || !database) return;
+            relDashListener = true;
+            database.ref('relatoriosDashboards').on('value', (s) => { relDashboards = s.val() || {}; if (currentView === 'relatorios' && rel.aba === 'dash' && !rel.editando) relRender(); },
+                (e) => log('Erro ao ler relatoriosDashboards', e));
+        }
+        function relMeusDashboards() {
+            return Object.entries(relDashboards).filter(([, d]) => d && !d.excluido && (d.dono === currentUser?.usuario || d.compartilhado))
+                .map(([id, d]) => ({ id, ...d })).sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || '')));
+        }
+        const REL_MODELO_DASH = {
+            nome: 'Produtividade do mês',
+            widgets: [
+                { titulo: 'Totais do mês', visual: 'cartoes', periodo: 'mes', largura: 2 },
+                { titulo: 'Minutas por tipo e pessoa (mês)', visual: 'tabela', linha: 'pessoa', coluna: 'tipo', periodo: 'mes', largura: 1 },
+                { titulo: 'Tipos por pessoa (mês)', visual: 'barras', linha: 'pessoa', coluna: 'tipo', periodo: 'mes', largura: 1 },
+                { titulo: 'Evolução semanal por tipo (90 dias)', visual: 'linha', linha: 'semana', coluna: 'tipo', periodo: 'd90', largura: 2 },
+                { titulo: 'Este mês × mês passado', visual: 'comparativo', linha: 'pessoa', cmpA: 'mes', cmpB: 'mesAnterior', largura: 1 },
+                { titulo: 'Dia da semana × pessoa (90 dias)', visual: 'calor', linha: 'pessoa', coluna: 'diaSemana', periodo: 'd90', largura: 1 }
+            ]
+        };
+        function relNovoDashboard(modelo) {
+            rel.editando = { id: '', nome: modelo ? REL_MODELO_DASH.nome : 'Novo dashboard', compartilhado: false, widgets: modelo ? REL_MODELO_DASH.widgets.map(w => ({ ...w })) : [] };
+            rel.aba = 'dash'; relRender();
+        }
+        function relEditarDashboard(id) {
+            const d = relDashboards[id];
+            if (!d) return;
+            if (d.dono !== currentUser?.usuario) { showNotification('Só quem criou o dashboard pode editá-lo. Use “Duplicar” para ter uma cópia sua.', 'info'); return; }
+            rel.editando = { id, nome: d.nome || '', compartilhado: !!d.compartilhado, widgets: (d.widgets || []).map(w => ({ ...w })) };
+            relRender();
+        }
+        function relDuplicarDashboard(id) {
+            const d = relDashboards[id];
+            if (!d) return;
+            rel.editando = { id: '', nome: (d.nome || 'Dashboard') + ' (cópia)', compartilhado: false, widgets: (d.widgets || []).map(w => ({ ...w })) };
+            relRender();
+        }
+        function relEdCampo(k, v) { rel.editando[k] = v; }
+        function relWidgetCampo(i, k, v, redesenhar = true) {
+            const w = rel.editando.widgets[i];
+            if (!w) return;
+            w[k] = k === 'largura' ? Number(v) : v;
+            if (redesenhar) relRender();
+        }
+        function relWidgetAdicionar() {
+            rel.editando.widgets.push({ titulo: 'Novo bloco', visual: 'tabela', linha: 'pessoa', coluna: 'tipo', periodo: 'mes', largura: 1 });
+            relRender();
+        }
+        function relWidgetMover(i, d) {
+            const ws = rel.editando.widgets, j = i + d;
+            if (j < 0 || j >= ws.length) return;
+            [ws[i], ws[j]] = [ws[j], ws[i]];
+            relRender();
+        }
+        function relWidgetRemover(i) { rel.editando.widgets.splice(i, 1); relRender(); }
+        async function relSalvarDashboard() {
+            const e = rel.editando;
+            if (!e || !database) return;
+            const nome = String(e.nome || '').trim().slice(0, 80);
+            if (!nome) { showNotification('Dê um nome ao dashboard.', 'warning'); return; }
+            if (!e.widgets.length) { showNotification('Inclua ao menos um bloco.', 'warning'); return; }
+            if (!iniciarGravacao('rel-dash')) return;
+            try {
+                const agora = new Date().toISOString();
+                const widgets = e.widgets.map(w => Object.fromEntries(Object.entries(w).filter(([, v]) => v !== undefined && v !== '')));
+                const dados = { nome, compartilhado: !!e.compartilhado, widgets, atualizadoEm: agora, dono: currentUser.usuario, donoNome: currentUser.nome };
+                let id = e.id;
+                if (id) await database.ref(`relatoriosDashboards/${id}`).update(dados);
+                else { const ref = database.ref('relatoriosDashboards').push(); id = ref.key; await ref.set({ ...dados, criadoEm: agora }); }
+                rel.dashAtivo = id; rel.editando = null; relGuardarEstado();
+                showNotification('Dashboard salvo.', 'success');
+                relRender();
+            } catch (err) {
+                avisarFalhaGravacao(err, 'Não foi possível salvar o dashboard');
+            } finally {
+                encerrarGravacao('rel-dash');
+            }
+        }
+        async function relExcluirDashboard(id) {
+            const d = relDashboards[id];
+            if (!d || d.dono !== currentUser?.usuario) return;
+            if (!confirm(`Retirar o dashboard “${d.nome}”? Ele sai da lista (fica guardado no banco como excluído).`)) return;
+            try {
+                await database.ref(`relatoriosDashboards/${id}`).update({ excluido: true, excluidoEm: new Date().toISOString() });
+                if (rel.dashAtivo === id) rel.dashAtivo = '';
+                rel.editando = null; relRender();
+                showNotification('Dashboard retirado.', 'success');
+            } catch (err) { avisarFalhaGravacao(err, 'Não foi possível retirar o dashboard'); }
+        }
+
+        // ---------- tela ----------
+        function relSet(k, v) { rel[k] = v; relGuardarEstado(); relRender(); }
+        function relSetSub(grupo, k, v) { rel[grupo][k] = v; relGuardarEstado(); relRender(); }
+        function relAlternar(k, v) { const a = new Set(rel[k]); a.has(v) ? a.delete(v) : a.add(v); rel[k] = [...a]; relGuardarEstado(); relRender(); }
+        function relMostrarClassico() { rel.aba = 'classico'; relGuardarEstado(); relRender(); }
+
+        function relSelect(valor, opcoes, onchange, extra = '') {
+            return `<select class="border border-gray-300 rounded-md px-2 py-1 text-sm bg-white" onchange="${onchange}" ${extra}>${Object.entries(opcoes).map(([k, v]) => `<option value="${escapeAttr(k)}" ${String(valor) === String(k) ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}</select>`;
+        }
+        function relDatas(preset, ini, fim, onIni, onFim) {
+            return preset === 'custom' ? `<input type="date" value="${escapeAttr(ini || '')}" onchange="${onIni}" class="border border-gray-300 rounded-md px-2 py-1 text-sm"> a <input type="date" value="${escapeAttr(fim || '')}" onchange="${onFim}" class="border border-gray-300 rounded-md px-2 py-1 text-sm">` : '';
+        }
+        function relFiltrosHTML() {
+            const pessoas = ['juiz', 'assessor1', 'assessor2', 'claude_ia'];
+            const chip = (ativo, txt, on, cor) => `<button type="button" onclick="${on}" aria-pressed="${ativo}" class="px-2 py-0.5 rounded-full text-xs border ${ativo ? 'text-white border-transparent' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}" ${ativo ? `style="background:${cor}"` : ''}>${escapeHtml(txt)}</button>`;
+            return `<div class="flex flex-wrap items-center gap-2 text-sm bg-gray-50 border border-gray-200 rounded-lg p-3 no-print">
+                <span class="text-gray-600">Período</span>${relSelect(rel.periodo, REL_PERIODOS, "relSet('periodo', this.value)")}
+                ${relDatas(rel.periodo, rel.ini, rel.fim, "relSet('ini', this.value)", "relSet('fim', this.value)")}
+                <span class="text-gray-600 ml-2">Quem</span>${pessoas.map(k => chip(rel.pessoas.includes(k), relNomePessoa(k), `relAlternar('pessoas', '${k}')`, REL_COR_PESSOA[k])).join('')}
+                <span class="text-gray-600 ml-2">Tipo</span>${REL_TIPOS.map(t => chip(rel.tipos.includes(t), t, `relAlternar('tipos', '${t}')`, REL_COR_TIPO[t])).join('')}
+                <span class="text-gray-600 ml-2">Situação</span>${relSelect(rel.status, { validas: 'Assinadas e pendentes', assinadas: 'Só assinadas' }, "relSet('status', this.value)")}
+                ${rel.pessoas.length || rel.tipos.length ? `<button onclick="rel.pessoas=[];rel.tipos=[];relGuardarEstado();relRender()" class="text-xs text-cyan-700 underline ml-1">limpar</button>` : ''}
+                <span class="text-xs text-gray-500 w-full">Sem nenhuma pessoa ou tipo marcado, entram todos. As excluídas nunca entram.</span>
+            </div>`;
+        }
+        function relCaixa(titulo, corpo, acoes = '') {
+            return `<section class="bg-white border border-gray-200 rounded-lg p-4"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h4 class="font-semibold text-gray-800">${titulo}</h4><div class="flex gap-2 no-print">${acoes}</div></div>${corpo}</section>`;
+        }
+        const relBotaoExport = (id, nome) => `<button onclick="relExportar('${id}', '${nome}')" class="text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50">⬇ Excel</button>`;
+
+        function relAbaVisao() {
+            const f = { periodo: rel.periodo, ini: rel.ini, fim: rel.fim, pessoas: rel.pessoas, tipos: rel.tipos, status: rel.status };
+            const { lista, iv } = relFiltrar(f);
+            const pTipo = relPivot(lista, 'pessoa', 'tipo');
+            const tempo = (iv.ini === '0000-01-01' || diasEntreDatas(iv.ini, iv.fim) > 62) ? 'mes' : diasEntreDatas(iv.ini, iv.fim) > 14 ? 'semana' : 'dia';
+            return `<p class="text-sm text-gray-600 mb-3">${escapeHtml(iv.rotulo)}</p>
+                <div class="space-y-4">
+                ${relCartoesHTML(lista, iv)}
+                <div class="grid lg:grid-cols-2 gap-4">
+                    ${relCaixa('Minutas por tipo e por pessoa (inclusive juiz e Claude)', relTabelaHTML(pTipo, 'pessoa', 'tipo', 'contagem', 'rel-t-tipo'), relBotaoExport('rel-t-tipo', 'minutas-por-tipo'))}
+                    ${relCaixa('Tipos por pessoa', relBarrasHTML(pTipo, 'pessoa', 'tipo'))}
+                </div>
+                ${relCaixa(`Evolução por tipo (por ${REL_DIMENSOES[tempo].toLowerCase()})`, relLinhaHTML(relPivot(lista, tempo, 'tipo'), tempo, 'tipo'))}
+                <div class="grid lg:grid-cols-2 gap-4">
+                    ${relCaixa('Categorias por tipo', relTabelaHTML(relPivot(lista, 'categoria', 'tipo'), 'categoria', 'tipo', 'contagem', 'rel-t-cat'), relBotaoExport('rel-t-cat', 'categorias-por-tipo'))}
+                    ${relCaixa('Origem do registro por pessoa', relTabelaHTML(relPivot(lista, 'origem', 'pessoa'), 'origem', 'pessoa', 'contagem', 'rel-t-orig'), relBotaoExport('rel-t-orig', 'origem-por-pessoa'))}
+                </div></div>`;
+        }
+        function relAbaComparar() {
+            const pv = rel.piv, cm = rel.cmp;
+            const w = { ...pv, periodo: rel.periodo, ini: rel.ini, fim: rel.fim, pessoas: rel.pessoas, tipos: rel.tipos, status: rel.status };
+            const semColuna = { '': '— nenhuma —', ...REL_DIMENSOES };
+            const ctrlPiv = `<div class="flex flex-wrap items-center gap-2 text-sm mb-3 no-print">
+                <span class="text-gray-600">Linhas</span>${relSelect(pv.linha, REL_DIMENSOES, "relSetSub('piv', 'linha', this.value)")}
+                <span class="text-gray-600">Colunas</span>${relSelect(pv.coluna, semColuna, "relSetSub('piv', 'coluna', this.value)")}
+                <span class="text-gray-600">Ver como</span>${relSelect(pv.visual, { tabela: 'Tabela', barras: 'Barras empilhadas', linha: 'Linha (evolução)', calor: 'Mapa de calor' }, "relSetSub('piv', 'visual', this.value)")}
+                ${pv.visual === 'tabela' ? `<span class="text-gray-600">Valores</span>${relSelect(pv.medida, { contagem: 'Quantidade', linha: '% da linha', coluna: '% da coluna', total: '% do total' }, "relSetSub('piv', 'medida', this.value)")}` : ''}
+                <span class="text-xs text-gray-500 w-full">Ex.: linhas “Mês” e colunas “Quem minutou” comparam a produção de cada um mês a mês; linhas “Quem minutou” e colunas “Tipo” dão o quadro por tipo. Usa os filtros acima.</span></div>`;
+            const ctrlCmp = `<div class="flex flex-wrap items-center gap-2 text-sm mb-3 no-print">
+                <span class="text-gray-600">A</span>${relSelect(cm.a, REL_PERIODOS, "relSetSub('cmp', 'a', this.value)")}${relDatas(cm.a, cm.aIni, cm.aFim, "relSetSub('cmp', 'aIni', this.value)", "relSetSub('cmp', 'aFim', this.value)")}
+                <span class="text-gray-600">B</span>${relSelect(cm.b, REL_PERIODOS, "relSetSub('cmp', 'b', this.value)")}${relDatas(cm.b, cm.bIni, cm.bFim, "relSetSub('cmp', 'bIni', this.value)", "relSetSub('cmp', 'bFim', this.value)")}
+                <span class="text-gray-600">Por</span>${relSelect(cm.linha, REL_DIMENSOES, "relSetSub('cmp', 'linha', this.value)")}</div>`;
+            const base = { pessoas: rel.pessoas, tipos: rel.tipos, status: rel.status };
+            return `<div class="space-y-4">
+                ${relCaixa('Tabela comparativa', ctrlPiv + relVisualHTML(w, 'rel-t-piv'), pv.visual === 'tabela' ? relBotaoExport('rel-t-piv', 'tabela-comparativa') : '')}
+                ${relCaixa('Período × período', ctrlCmp + relComparativoHTML(base, cm).replace('<table', '<table id="rel-t-cmp"'), relBotaoExport('rel-t-cmp', 'periodo-x-periodo'))}
+                <p class="text-xs text-gray-500">Para guardar uma destas visões, crie um dashboard e inclua um bloco com as mesmas escolhas.</p></div>`;
+        }
+        function relEditorHTML() {
+            const e = rel.editando;
+            const blocos = e.widgets.map((w, i) => {
+                const campo = (k, opc) => relSelect(w[k] ?? '', opc, `relWidgetCampo(${i}, '${k}', this.value)`);
+                const usaLinhas = w.visual !== 'cartoes';
+                const usaColunas = !['cartoes', 'comparativo'].includes(w.visual);
+                return `<div class="border border-gray-200 rounded-lg p-3 bg-gray-50 space-y-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input value="${escapeAttr(w.titulo || '')}" oninput="relWidgetCampo(${i}, 'titulo', this.value, false)" class="flex-1 min-w-[12rem] border border-gray-300 rounded-md px-2 py-1 text-sm" aria-label="Título do bloco">
+                        <button onclick="relWidgetMover(${i}, -1)" class="text-xs px-2 py-1 border rounded bg-white" title="Subir">↑</button>
+                        <button onclick="relWidgetMover(${i}, 1)" class="text-xs px-2 py-1 border rounded bg-white" title="Descer">↓</button>
+                        <button onclick="relWidgetRemover(${i})" class="text-xs px-2 py-1 border border-red-300 text-red-700 rounded bg-white">Remover</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-sm">
+                        <span class="text-gray-600">Ver como</span>${campo('visual', REL_VISUAIS)}
+                        ${usaLinhas ? `<span class="text-gray-600">${w.visual === 'comparativo' ? 'Por' : 'Linhas'}</span>${campo('linha', REL_DIMENSOES)}` : ''}
+                        ${usaColunas ? `<span class="text-gray-600">Colunas</span>${campo('coluna', { '': '— nenhuma —', ...REL_DIMENSOES })}` : ''}
+                        ${w.visual === 'comparativo'
+                            ? `<span class="text-gray-600">A</span>${campo('cmpA', REL_PERIODOS)}${relDatas(w.cmpA, w.aIni, w.aFim, `relWidgetCampo(${i}, 'aIni', this.value)`, `relWidgetCampo(${i}, 'aFim', this.value)`)}<span class="text-gray-600">B</span>${campo('cmpB', REL_PERIODOS)}${relDatas(w.cmpB, w.bIni, w.bFim, `relWidgetCampo(${i}, 'bIni', this.value)`, `relWidgetCampo(${i}, 'bFim', this.value)`)}`
+                            : `<span class="text-gray-600">Período</span>${campo('periodo', REL_PERIODOS)}${relDatas(w.periodo, w.ini, w.fim, `relWidgetCampo(${i}, 'ini', this.value)`, `relWidgetCampo(${i}, 'fim', this.value)`)}`}
+                        <span class="text-gray-600">Quem</span>${campo('pessoaUnica', { '': 'todos', juiz: 'Juiz', assessor1: relNomePessoa('assessor1'), assessor2: relNomePessoa('assessor2'), claude_ia: 'Claude (IA)' })}
+                        <span class="text-gray-600">Tipo</span>${campo('tipoUnico', { '': 'todos', Despacho: 'Despacho', 'Decisão': 'Decisão', 'Sentença': 'Sentença' })}
+                        <span class="text-gray-600">Largura</span>${campo('largura', { 1: 'meia', 2: 'inteira' })}
+                    </div>
+                    <div class="bg-white border border-gray-200 rounded p-2 max-h-72 overflow-auto">${relVisualHTML(relWidgetNormalizado(w))}</div>
+                </div>`;
+            }).join('');
+            return `<div class="space-y-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <input value="${escapeAttr(e.nome)}" oninput="relEdCampo('nome', this.value)" class="flex-1 min-w-[14rem] border border-gray-300 rounded-md px-3 py-2 text-sm font-medium" aria-label="Nome do dashboard">
+                    <label class="text-sm text-gray-700 flex items-center gap-1"><input type="checkbox" ${e.compartilhado ? 'checked' : ''} onchange="relEdCampo('compartilhado', this.checked)"> visível para a equipe</label>
+                </div>
+                ${blocos || '<p class="text-sm text-gray-500">Nenhum bloco ainda.</p>'}
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="relWidgetAdicionar()" class="px-3 py-1.5 rounded-md text-sm border border-cyan-700 text-cyan-800 hover:bg-cyan-50">+ Bloco</button>
+                    <span class="flex-1"></span>
+                    <button onclick="rel.editando=null;relRender()" class="px-3 py-1.5 rounded-md text-sm border border-gray-300 text-gray-700 hover:bg-gray-100">Cancelar</button>
+                    <button onclick="relSalvarDashboard()" data-gravacao="rel-dash" class="px-4 py-1.5 rounded-md text-sm bg-cyan-700 text-white hover:bg-cyan-800">Salvar dashboard</button>
+                </div></div>`;
+        }
+        function relWidgetNormalizado(w) {
+            return { ...w, pessoas: w.pessoaUnica ? [w.pessoaUnica] : [], tipos: w.tipoUnico ? [w.tipoUnico] : [] };
+        }
+        function relAbaDash() {
+            if (rel.editando) return relEditorHTML();
+            const lista = relMeusDashboards();
+            if (rel.dashAtivo && !lista.some(d => d.id === rel.dashAtivo)) rel.dashAtivo = '';
+            if (!rel.dashAtivo && lista.length) rel.dashAtivo = lista[0].id;
+            const d = lista.find(x => x.id === rel.dashAtivo);
+            const seletor = `<div class="flex flex-wrap items-center gap-2 mb-4 no-print">
+                ${lista.length ? `<span class="text-sm text-gray-600">Dashboard</span>${relSelect(rel.dashAtivo, Object.fromEntries(lista.map(x => [x.id, (x.nome || 'sem nome') + (x.dono !== currentUser?.usuario ? ` (de ${(x.donoNome || '').split(' ')[0]})` : x.compartilhado ? ' · equipe' : '')])), "relSet('dashAtivo', this.value)")}` : ''}
+                ${d && d.dono === currentUser?.usuario ? `<button onclick="relEditarDashboard('${d.id}')" class="text-sm px-3 py-1 rounded border border-gray-300 hover:bg-gray-50">Editar</button>` : ''}
+                ${d ? `<button onclick="relDuplicarDashboard('${d.id}')" class="text-sm px-3 py-1 rounded border border-gray-300 hover:bg-gray-50">Duplicar</button>` : ''}
+                ${d && d.dono === currentUser?.usuario ? `<button onclick="relExcluirDashboard('${d.id}')" class="text-sm px-3 py-1 rounded border border-red-300 text-red-700 hover:bg-red-50">Retirar</button>` : ''}
+                <span class="flex-1"></span>
+                <button onclick="relNovoDashboard(true)" class="text-sm px-3 py-1 rounded border border-cyan-700 text-cyan-800 hover:bg-cyan-50">+ A partir do modelo</button>
+                <button onclick="relNovoDashboard(false)" class="text-sm px-3 py-1 rounded bg-cyan-700 text-white hover:bg-cyan-800">+ Dashboard em branco</button></div>`;
+            if (!d) return seletor + `<div class="text-center py-10 text-gray-600"><p class="mb-2">Nenhum dashboard ainda.</p><p class="text-sm">Comece pelo modelo “Produtividade do mês” (totais, tabela por tipo e pessoa, evolução semanal, mês × mês anterior e mapa de calor) e ajuste os blocos como quiser.</p></div>`;
+            const blocos = (d.widgets || []).map(w => `<div class="${Number(w.largura) === 2 ? 'lg:col-span-2' : ''}">${relCaixa(escapeHtml(w.titulo || ''), relVisualHTML(relWidgetNormalizado(w)))}</div>`).join('');
+            return seletor + `<div class="grid lg:grid-cols-2 gap-4">${blocos}</div><p class="text-xs text-gray-500 mt-3">Os períodos dos blocos são relativos (“este mês”, “últimos 90 dias”): o dashboard se atualiza sozinho. ${d.dono !== currentUser?.usuario ? `Criado por ${escapeHtml(d.donoNome || '')}.` : ''}</p>`;
+        }
+        function relRender() {
+            const alvo = document.getElementById('rel-analitico');
+            const classico = document.getElementById('relatorio-content');
+            if (!alvo) return;
+            relIniciarDashboards();
+            const abas = [['visao', 'Visão por tipo'], ['comparar', 'Tabelas comparativas'], ['dash', 'Dashboards'], ['classico', 'Relatórios semanal / mensal']];
+            const nav = `<div class="flex flex-wrap gap-1 border-b border-gray-200 mb-4 no-print" role="tablist">${abas.map(([k, r]) => `<button role="tab" aria-selected="${rel.aba === k}" onclick="relSet('aba', '${k}')" class="px-4 py-2 text-sm font-medium border-b-2 ${rel.aba === k ? 'border-cyan-600 text-cyan-800' : 'border-transparent text-gray-500 hover:text-gray-700'}">${r}</button>`).join('')}</div>`;
+            if (classico) classico.classList.toggle('hidden', rel.aba !== 'classico');
+            let corpo = '';
+            try {
+                if (rel.aba === 'visao') corpo = relFiltrosHTML() + '<div class="mt-4">' + relAbaVisao() + '</div>';
+                else if (rel.aba === 'comparar') corpo = relFiltrosHTML() + '<div class="mt-4">' + relAbaComparar() + '</div>';
+                else if (rel.aba === 'dash') corpo = relAbaDash();
+            } catch (e) {
+                log('Erro no painel analítico', e);
+                corpo = `<p class="text-red-700 text-sm">Não foi possível montar esta visão (${escapeHtml(e.message)}).</p>`;
+            }
+            alvo.innerHTML = nav + corpo;
+        }
+
         // ==================== FIREBASE ====================
 
         function setupFirebaseListeners() {
@@ -10612,6 +11108,7 @@
                     if (currentView === 'meta180') renderMeta180();
                     if (currentView === 'meta2') renderMeta2Painel();
                     if (currentView === 'planocgj') renderPlanoCgj();
+                    if (currentView === 'relatorios' && rel.aba !== 'classico' && !rel.editando) relRender();
 
                     // aba Gabinete: situação no sistema de cada processo da esteira
                     if (currentView === 'gabinete') gabAtualizar();
@@ -11214,6 +11711,7 @@
                 `;
 
                 relatoriosView.classList.remove('hidden');
+                relRender();
                 setTimeout(() => criarIcones(), 100);
                 log('Tela de relatórios renderizada com sucesso');
                 
@@ -12282,6 +12780,7 @@
 
         function gerarRelatorio(tipo, dataInicioCustom = null, dataFimCustom = null) {
             try {
+                if (rel.aba !== 'classico') { rel.aba = 'classico'; relGuardarEstado(); relRender(); }
                 const relatorioContent = document.getElementById('relatorio-content');
                 if (!relatorioContent) {
                     throw new Error('Elemento relatorio-content não encontrado');
@@ -12586,6 +13085,9 @@
                     </div>
                 `;
 
+                const quadroTipos = relTabelaHTML(relPivot(minutasRelatorio, 'pessoa', 'tipo'), 'pessoa', 'tipo');
+                relatorioHtml = relatorioHtml.replace('<!-- Resumo Executivo -->', `<div class="bg-white border border-gray-200 rounded-lg p-4"><h4 class="text-lg font-semibold text-gray-800 mb-3">🗂️ Minutas por tipo e por pessoa (inclusive juiz e Claude)</h4>${quadroTipos}</div>
+                        <!-- Resumo Executivo -->`);
                 relatorioContent.innerHTML = relatorioHtml;
 
                 // Mostrar a seção de relatórios

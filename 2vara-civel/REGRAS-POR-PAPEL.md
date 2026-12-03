@@ -44,6 +44,7 @@ assessor. Se a regra negar uma dessas gravações, a tela passa a mostrar o erro
 | `snapshotPainel` | juiz | snapshot lido pelo executor |
 | `acervo/*` | juiz (publicação) e assessor (só `acervo/confirmacoes/<usuario>`) | a confirmação "meu Claude está na versão X" é gravada pelo próprio assessor |
 | `planoCgj/*` | juiz (`providencias`, `lancamentos`) e todos (`cartorio/<chave>`) | aba Plano CGJ (01/12/2026): o juiz atualiza o cronograma e lança os números do painel de estatística do TJAL; qualquer usuário do gabinete marca os processos do Cartório como cumpridos (na aba Plano CGJ ou no painel 180/120/100), porque a chefia de secretaria não tem acesso ao sistema; a marca vale como cumprido no 180/120/100, na Meta 2, no Plano CGJ e na etiqueta da aba Gabinete |
+| `relatoriosDashboards/<id>` | todos | aba Relatórios (03/12/2026): cada usuário cria e edita os próprios dashboards (`dono` = usuário); `compartilhado` deixa a equipe ver; retirar grava `excluido: true` (exclusão lógica). Coberto pela regra geral `$outro` |
 
 Pontos que pedem decisão do juiz (marcados **[DECIDIR]** nas regras abaixo):
 
