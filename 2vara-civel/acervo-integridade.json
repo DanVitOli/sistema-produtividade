@@ -1,11 +1,11 @@
 {
  "versao": "2026.12.05",
- "geradoEm": "2026-12-05T22:13:11",
+ "geradoEm": "2026-12-05T22:15:58",
  "partes": {
-  "novidades": "499c2a0579ac5b0a1fc87abe56c3b67c9bf7178bfdc84628ee97fe220bb51103",
+  "novidades": "f092270a9bc683abdbe10aa00ab64817fa08281df3b7de2b4a709d247fbb73da",
   "instrucoesProjeto": "d4e3409d7580b2b625474cd3720a8bdd9d6f711adad27d7214f104e07cf3676f",
   "teses": "e09f6ebc34f751513770f995b251a15a10082f418818b605707c743b7a62121e",
-  "modelos": "72ffba4ffce54eff69324ebd1e7682d3c053ab4c12516a723e5898c341b3900e",
+  "modelos": "d3a7fea60dc00c4e4b1e5017d60ab1ce48b0bee7f1a6d703cfa8547752dea4de",
   "skills": "1f67c7f2434c842365ec969af6de2f7666458363bd8d699b256ed9eebcd2deea"
  }
 }
