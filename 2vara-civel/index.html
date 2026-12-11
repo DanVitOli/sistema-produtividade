@@ -3529,11 +3529,34 @@
             if (botao) botao.disabled = true;
             if (status) status.textContent = 'Gravando…';
             try {
-                // gravação única (atômica): ou entra a versão inteira, ou nada muda; as confirmações dos assessores ficam intactas
-                const atualizacao = {};
-                ACERVO_PARTES.forEach(parte => { atualizacao[parte] = p[parte] ?? null; });
-                atualizacao.meta = { ...p.meta, publicadoEm: new Date().toISOString(), publicadoPor: currentUser.nome };
-                await database.ref('acervo').update(atualizacao);
+                // 10/12/2026: o pacote passou de 16 MB (limite de uma gravação do Firebase pelo navegador) e a
+                // gravação única travava em "Gravando…". Agora cada parte é gravada à parte e as listas grandes
+                // em blocos de ~2 MB; o meta vai por último. Enquanto isso, o meta antigo não bate com o lacre
+                // novo e a aba dos assessores mostra "sendo atualizado" (downloads bloqueados). Se a gravação
+                // parar no meio, basta publicar de novo. As confirmações dos assessores ficam intactas.
+                const BLOCO = 2000000;
+                const gravarParte = async (parte, valor) => {
+                    const ref = database.ref('acervo/' + parte);
+                    if (!Array.isArray(valor) || JSON.stringify(valor).length < BLOCO) { await ref.set(valor ?? null); return; }
+                    await ref.set(null);
+                    let lote = {}, tam = 0, n = 0;
+                    for (let i = 0; i < valor.length; i++) {
+                        const t = JSON.stringify(valor[i]).length;
+                        if (tam && tam + t > BLOCO) {
+                            await ref.update(lote); n++;
+                            if (status) status.textContent = `Gravando ${parte} (bloco ${n})…`;
+                            lote = {}; tam = 0;
+                        }
+                        lote[i] = valor[i]; tam += t;
+                    }
+                    if (Object.keys(lote).length) await ref.update(lote);
+                };
+                for (const parte of ACERVO_PARTES) {
+                    if (status) status.textContent = `Gravando ${parte}…`;
+                    await gravarParte(parte, p[parte]);
+                }
+                if (status) status.textContent = 'Concluindo…';
+                await database.ref('acervo/meta').set({ ...p.meta, publicadoEm: new Date().toISOString(), publicadoPor: currentUser.nome });
                 acervo.publicacao = null;
                 await acervoCarregar(true);
                 showNotification(`Acervo ${p.meta.versao} publicado. Os assessores verão o aviso de atualização.`, 'success');
