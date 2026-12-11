@@ -8419,7 +8419,7 @@
             const hoje = getHojeString();
             const manuais = metasJuizDiario[hoje] || {};
             const minhasHoje = Object.values(minutas).filter(m =>
-                m && m.assessorId === 'juiz' && m.data === hoje && m.status !== 'excluida');
+                ehProducaoDoJuiz(m) && m.data === hoje && m.status !== 'excluida');
             const valores = {
                 distribuicao: manuais.distribuicao || 0,
                 ato_inicial: manuais.ato_inicial || 0,
@@ -8669,7 +8669,7 @@
                         } catch (e) { log('baixa no balcão falhou', e); }
                     }
 
-                    if (m.assessorId === 'juiz') {
+                    if (ehProducaoDoJuiz(m)) {
                         if (cats.includes('juiz_distribuicao')) ajustarMetaJuiz('distribuicao', 1);
                         if (cats.includes('juiz_ato_inicial')) ajustarMetaJuiz('ato_inicial', 1);
                         if (cats.includes('outros')) ajustarMetaJuiz('urgentes', 1);
@@ -8701,6 +8701,8 @@
         // produtividade), o aviso de duplicidade e lancarItemAssinadoPainelIA, usados pela aba Gabinete.
 
         const PAINEL_IA_ASSESSOR_ID = 'claude_ia';
+        // 11/12/2026 (decisão do juiz): para fins de produtividade, a minuta feita pelo Claude conta como do juiz.
+        function ehProducaoDoJuiz(m) { return !!m && (m.assessorId === 'juiz' || m.assessorId === 'claude_ia'); }
         const PAINEL_IA_ASSESSOR_NOME = 'Claude (IA) · Painel do Gabinete';
 
         function painelIAMinutasIA() {
@@ -11034,7 +11036,7 @@
             if (id === 'assessor1' || nome.includes('Gilbert')) return 'assessor1';
             if (id === 'assessor2' || nome.includes('Laíse')) return 'assessor2';
             if (id === 'juiz') return 'juiz';
-            if (id === 'claude_ia') return 'claude_ia';
+            if (id === 'claude_ia') return 'juiz'; // 11/12/2026: produção do Claude conta como do juiz
             return 'outro';
         }
         function relNomePessoa(k) {
@@ -11936,7 +11938,7 @@
                 const totalMinutasHoje = Object.values(minutas).filter(m => m?.data === getHojeString() && m.status !== 'excluida').length;
                 const minutasParaMeta = Object.values(minutas).filter(m => {
                     if (m?.data !== getHojeString() || m.status === 'excluida') return false;
-                    if (m.assessorId === 'juiz') return false; // produção própria do juiz não integra a meta da assessoria
+                    if (ehProducaoDoJuiz(m)) return false; // produção própria do juiz (e a do Claude, que conta como dele) não integra a meta da assessoria
                     const categorias = normalizarCategorias(m);
                     return categorias.some(cat => cat !== 'alem_meta');
                 }).length;
