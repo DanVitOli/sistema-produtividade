@@ -9017,6 +9017,10 @@
                 gabAtualizar();
                 gabRedesenharListas();
             }, (error) => log('Erro ao ler gabinete/sistema', error));
+            database.ref('gabinete/audiencias').on('value', (snapshot) => {
+                gabAudiencias = snapshot.val() || {};
+                if (gab.aba === 'audiencias') gabAtualizar();
+            }, (error) => log('Erro ao ler gabinete/audiencias', error));
             setInterval(() => { if (currentView === 'gabinete') gabRenderTopo(); }, 60000);
         }
 
@@ -9329,6 +9333,312 @@
             }
         }
 
+        // ---------- audiências: relatório pré-audiência (12/12/2026, pedido do juiz) ----------
+        // O juiz envia o PDF da pauta; o navegador lê o texto (pdf.js) e propõe as linhas, que ele confere antes de gravar
+        // em gabinete/audiencias/<id>. O PDF não sobe. "Gerar relatórios" marca relatorio.status "pedido" nas audiências
+        // do dia e grava o gatilho no modo "audiencias": o executor baixa os autos e roda a skill relatorio-pre-audiencia
+        // (padrão do projeto v3). Nada roda sem o clique. "Conferido" e a exclusão (lógica) são só do juiz.
+        const AUD_PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+        const AUD_SRI = {
+            lib: 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==',
+            worker: 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw=='
+        };
+        const AUD_TIPOS = [
+            [/instru[çc][ãa]o\s+e\s+julgamento/i, 'Instrução e julgamento'], [/concilia[çc][ãa]o/i, 'Conciliação'],
+            [/media[çc][ãa]o/i, 'Mediação'], [/justifica[çc][ãa]o/i, 'Justificação'], [/interrogat[óo]rio/i, 'Interrogatório'],
+            [/entrevista|interdi[çc][ãa]o|curatela/i, 'Entrevista (interdição)'], [/depoimento\s+especial/i, 'Depoimento especial'],
+            [/\buna\b/i, 'Una'], [/saneamento/i, 'Saneamento'], [/instru[çc][ãa]o/i, 'Instrução'], [/custódia|custodia/i, 'Custódia']
+        ];
+        let gabAudiencias = {};
+        const aud = { previa: null, pautaNome: '', lendo: false, anteriores: false, erro: '' };
+
+        function audTipo(txt) { const t = AUD_TIPOS.find(([re]) => re.test(txt)); return t ? t[1] : ''; }
+        function audDataIso(dmy) { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(dmy || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; }
+        function audDataBr(iso) { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : iso || ''; }
+        function audDigitos(n) { return String(n || '').replace(/\D/g, '').slice(0, 20); }
+        // incidente: a pauta traz "…0046/01"; guarda "/0001", como o e-SAJ e o baixador usam
+        function audFormatarCnj(s) {
+            const m = /^(.*?)(?:\s*\/\s*(\d{1,4}))?\s*$/.exec(String(s || '').trim());
+            const d = audDigitos(m[1]);
+            const base = d.length === 20 ? `${d.slice(0, 7)}-${d.slice(7, 9)}.${d.slice(9, 13)}.${d.slice(13, 14)}.${d.slice(14, 16)}.${d.slice(16)}` : m[1].trim();
+            return m[2] ? `${base}/${m[2].padStart(4, '0')}` : base;
+        }
+        function audChave(a) { return `${String(a.numero || '').replace(/\D/g, '')}|${a.data}|${a.hora || ''}`; }
+        function audProximoDiaUtil(iso) {
+            const d = new Date(`${iso || hojeLocal()}T12:00:00`);
+            do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
+            return dataLocalISO(d);
+        }
+
+        async function audCarregarPdfjs() {
+            if (window.pdfjsLib) return window.pdfjsLib;
+            await new Promise((ok, falha) => {
+                const s = document.createElement('script');
+                s.src = AUD_PDFJS + 'pdf.min.js'; s.integrity = AUD_SRI.lib; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer';
+                s.onload = ok; s.onerror = () => falha(new Error('não foi possível carregar o leitor de PDF (pdf.js)'));
+                document.head.appendChild(s);
+            });
+            // o worker também é conferido pelo hash: baixado com integrity e servido por URL local (blob)
+            const w = await fetch(AUD_PDFJS + 'pdf.worker.min.js', { integrity: AUD_SRI.worker, mode: 'cors' });
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(await w.blob());
+            return window.pdfjsLib;
+        }
+
+        // texto do PDF em linhas (itens agrupados pela altura na página, da esquerda para a direita)
+        async function audLinhasDoPdf(arquivo) {
+            const lib = await audCarregarPdfjs();
+            const pdf = await lib.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()) }).promise;
+            const linhas = [];
+            for (let n = 1; n <= pdf.numPages; n++) {
+                const itens = (await (await pdf.getPage(n)).getTextContent()).items.filter(i => i.str && i.str.trim());
+                const grupos = [];
+                for (const i of itens) {
+                    const y = i.transform[5], x = i.transform[4];
+                    let g = grupos.find(g => Math.abs(g.y - y) < 3);
+                    if (!g) grupos.push(g = { y, partes: [] });
+                    g.partes.push({ x, s: i.str });
+                }
+                grupos.sort((a, b) => b.y - a.y).forEach(g => linhas.push(g.partes.sort((a, b) => a.x - b.x).map(p => p.s).join(' ').replace(/\s+/g, ' ').trim()));
+            }
+            return linhas;
+        }
+
+        // relatório "Pauta de Audiência" do e-SAJ (SAJ/PG5; modelo enviado pelo juiz em 12/12/2026): blocos
+        // "15/12/26 09:00 : Instrução", "Processo: <n>[/01] : <classe>", "Assunto principal : …", partes "Papel : nome"
+        // (advogados e defensores ficam de fora), "Situação da audiência : Pendente|Cancelada|…". O bloco pode continuar
+        // na página seguinte, depois do cabeçalho repetido, que é descartado.
+        function audExtrairSaj(linhas) {
+            const lixo = /^(TJ\/AL - |Pauta de Audi[êe]ncia|Vara\s*:|SAJ\/PG5|Emitido em|P[áa]gina:)/i;
+            const saida = [];
+            let a = null;
+            for (const l of linhas.map(x => x.trim()).filter(x => x && !lixo.test(x))) {
+                let m = /^(\d{2})\/(\d{2})\/(\d{2}|\d{4})\s+(\d{2}:\d{2})\s*:?\s*(.*)$/.exec(l);
+                if (m) {
+                    a = { incluir: true, data: `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2]}-${m[1]}`, hora: m[4], numero: '', tipo: m[5].trim(),
+                        classe: '', assunto: '', partes: [], situacao: '' };
+                    saida.push(a);
+                    continue;
+                }
+                if (!a) continue;
+                if ((m = /^Processo:\s*(\S+)\s*(?::\s*(.*))?$/i.exec(l))) { a.numero = audFormatarCnj(m[1]); a.classe = (m[2] || '').trim(); continue; }
+                if ((m = /^Assunto principal\s*:\s*(.*)$/i.exec(l))) { a.assunto = m[1].trim(); continue; }
+                if ((m = /^Situa[çc][ãa]o da audi[êe]ncia\s*:\s*(.*)$/i.exec(l))) { a.situacao = m[1].trim(); continue; }
+                if (/^Qtd\. pessoas/i.test(l)) continue;
+                if ((m = /^([^:]{1,30}?)\s*:\s*(.+)$/.exec(l)) && !/^(Advogad|Defensor|Procurad)/i.test(m[1])) a.partes.push(`${m[1].trim()}: ${m[2].trim()}`);
+            }
+            return saida.filter(x => x.numero).map(x => ({
+                ...x, partes: x.partes.join('; '),
+                // cancelada, realizada ou redesignada vem desmarcada: o juiz decide se grava
+                incluir: !x.situacao || /^pendente/i.test(x.situacao)
+            }));
+        }
+
+        // leitura genérica (outros layouts): cada número CNJ vira uma audiência; data e hora vêm da mesma linha ou da última vista
+        // (pautas agrupadas por dia); o tipo vem da linha, das duas seguintes ou do último cabeçalho de tipo
+        function audExtrair(linhas) {
+            if (linhas.some(l => /^Situa[çc][ãa]o da audi[êe]ncia\s*:/i.test(l.trim())) && linhas.some(l => /^Processo:\s*\d/i.test(l.trim()))) return audExtrairSaj(linhas);
+            const re = /\b(\d{7}-?\d{2}\.?\d{4}\.?8\.?02\.?\d{4})/g;
+            const saida = [], vistos = new Set();
+            let data = '', hora = '', tipoCab = '';
+            linhas.forEach((l, idx) => {
+                const d = /(\d{2}\/\d{2}\/\d{4})/.exec(l); if (d && audDataIso(d[1]) !== data) { data = audDataIso(d[1]); tipoCab = ''; }
+                const h = /\b([01]\d|2[0-3])[:h]([0-5]\d)\b/.exec(l); if (h) hora = `${h[1]}:${h[2]}`;
+                const nums = [...l.matchAll(re)].map(m => audFormatarCnj(m[1]));
+                if (!nums.length) { const t = audTipo(l); if (t && l.length < 80) tipoCab = t; return; }
+                // tipo: a própria linha; senão as duas seguintes, só enquanto não trazem outro processo; senão o cabeçalho
+                const seguintes = [];
+                for (const x of linhas.slice(idx + 1, idx + 3)) { if (/\d{7}-?\d{2}\.?\d{4}/.test(x)) break; seguintes.push(x); }
+                const tipoLinha = audTipo(l) || audTipo(seguintes.join(' '));
+                for (const numero of nums) {
+                    const chave = `${audDigitos(numero)}|${data}|${hora}`;
+                    if (vistos.has(chave)) continue;
+                    vistos.add(chave);
+                    const resto = l.replace(re, '').replace(/(\d{2}\/\d{2}\/\d{4})/, '').replace(/\b\d{2}[:h]\d{2}\b/, '').replace(/\s+/g, ' ').trim();
+                    saida.push({ incluir: true, data, hora, numero, tipo: tipoLinha || tipoCab, classe: resto.slice(0, 160) });
+                }
+            });
+            return saida;
+        }
+
+        async function audLerPauta(input) {
+            const arq = input.files && input.files[0];
+            if (!arq) return;
+            aud.lendo = true; aud.erro = ''; aud.pautaNome = arq.name; gabRenderCorpo();
+            try {
+                const linhas = await audLinhasDoPdf(arq);
+                aud.previa = audExtrair(linhas);
+                if (!aud.previa.length) aud.erro = 'Nenhum número de processo encontrado no PDF (pode ser um PDF escaneado, sem texto). Acrescente as linhas à mão.';
+            } catch (e) {
+                aud.previa = [];
+                aud.erro = `Não foi possível ler o PDF: ${e.message || e}`;
+                log('Erro ao ler a pauta', e);
+            } finally {
+                aud.lendo = false; input.value = ''; gabRenderCorpo();
+            }
+        }
+        function audPreviaCampo(i, campo, valor) {
+            if (!aud.previa?.[i]) return;
+            aud.previa[i][campo] = campo === 'incluir' ? !!valor : campo === 'numero' ? audFormatarCnj(valor) : valor;
+        }
+        function audPreviaLinha() { (aud.previa = aud.previa || []).push({ incluir: true, data: audProximoDiaUtil(), hora: '', numero: '', tipo: '', classe: '' }); gabRenderCorpo(); }
+        function audPreviaDescartar() { aud.previa = null; aud.erro = ''; gabRenderCorpo(); }
+
+        async function audGravarPauta() {
+            if (!currentUser?.isJuiz || !database || !aud.previa) return;
+            const linhas = aud.previa.filter(l => l.incluir);
+            const ruins = linhas.filter(l => audDigitos(String(l.numero).split('/')[0]).length !== 20 || !/^\d{4}-\d{2}-\d{2}$/.test(l.data));
+            if (ruins.length) { showNotification(`${ruins.length} linha(s) sem número CNJ completo ou sem data: corrija ou desmarque.`, 'error'); return; }
+            const existentes = new Set(Object.values(gabAudiencias).filter(a => a && !a.excluida).map(audChave));
+            const novas = linhas.filter(l => !existentes.has(audChave(l)));
+            if (!novas.length) { showNotification('Todas as linhas marcadas já estão gravadas.', 'info'); return; }
+            if (!iniciarGravacao('aud-pauta')) return;
+            try {
+                const pautaId = database.ref('gabinete/pautas').push().key;
+                const agora = new Date().toISOString();
+                const upd = { [`gabinete/pautas/${pautaId}`]: { arquivo: aud.pautaNome || '(manual)', enviadaEm: agora, enviadaPor: currentUser.nome, linhas: novas.length } };
+                for (const l of novas) {
+                    upd[`gabinete/audiencias/${database.ref('gabinete/audiencias').push().key}`] = {
+                        data: l.data, hora: l.hora || '', numero: audFormatarCnj(l.numero), tipo: l.tipo || '', classe: l.classe || '',
+                        assunto: l.assunto || '', partes: l.partes || '', situacaoPauta: l.situacao || '',
+                        pautaId, criadaEm: agora, excluida: false, relatorio: { status: 'novo' }
+                    };
+                }
+                await database.ref().update(upd);
+                showNotification(`${novas.length} audiência(s) gravada(s)${linhas.length > novas.length ? `; ${linhas.length - novas.length} já constavam` : ''}.`, 'success');
+                aud.previa = null; aud.erro = '';
+            } catch (e) {
+                avisarFalhaGravacao(e, 'Não foi possível gravar a pauta');
+            } finally {
+                encerrarGravacao('aud-pauta'); gabRenderCorpo();
+            }
+        }
+
+        // pede os relatórios de um dia: marca "pedido" e grava o gatilho no modo "audiencias" (transação, como o botão do executor)
+        async function audGerarDia(dia, ids) {
+            if (!currentUser?.isJuiz || !database) return;
+            const alvo = ids || Object.entries(gabAudiencias).filter(([, a]) => a && !a.excluida && a.data === dia && (a.relatorio || {}).status !== 'pronto').map(([id]) => id);
+            if (!alvo.length) { showNotification('Nenhuma audiência deste dia sem relatório.', 'info'); return; }
+            if (!iniciarGravacao('aud-gerar')) return;
+            try {
+                const novo = { status: 'pendente', modo: 'audiencias', dia, pedidoEm: new Date().toISOString(), pedidoPor: currentUser.nome };
+                const r = await database.ref('gabinete/sistema/gatilho').transaction(v => (v && (v.status === 'pendente' || v.status === 'disparado')) ? undefined : novo);
+                if (!r.committed) { showNotification('Já há um pedido ao executor pendente ou em curso: aguarde terminar e peça de novo.', 'info'); return; }
+                const upd = {};
+                for (const id of alvo) {
+                    upd[`gabinete/audiencias/${id}/relatorio/status`] = 'pedido';
+                    upd[`gabinete/audiencias/${id}/relatorio/pedidoEm`] = novo.pedidoEm;
+                    upd[`gabinete/audiencias/${id}/relatorio/erro`] = '';
+                }
+                await database.ref().update(upd);
+                showNotification(`${alvo.length} relatório(s) pedido(s): o executor começa em até 5 minutos (o e-SAJ precisa estar logado no seu Chrome).`, 'success');
+            } catch (e) {
+                avisarFalhaGravacao(e, 'Não foi possível pedir os relatórios');
+            } finally {
+                encerrarGravacao('aud-gerar');
+            }
+        }
+        async function audMarcar(id, campos, oQue) {
+            if (!currentUser?.isJuiz || !database || !gabAudiencias[id]) return;
+            try { await database.ref(`gabinete/audiencias/${id}`).update(campos); }
+            catch (e) { avisarFalhaGravacao(e, oQue); }
+        }
+        function audConferir(id, sim) { audMarcar(id, { 'relatorio/conferido': !!sim, 'relatorio/conferidoEm': sim ? new Date().toISOString() : '' }, 'Não foi possível marcar como conferido'); }
+        function audExcluir(id) { if (confirm('Tirar esta audiência da lista? (exclusão lógica: o registro fica no banco)')) audMarcar(id, { excluida: true, excluidaEm: new Date().toISOString() }, 'Não foi possível excluir'); }
+        function audCopiar(txt) { navigator.clipboard.writeText(txt).then(() => showNotification('Caminho copiado.', 'success'), () => showNotification('Não foi possível copiar.', 'error')); }
+
+        function audStatusHTML(r) {
+            const s = (r || {}).status || 'novo';
+            const m = { novo: ['sem relatório', 'bg-gray-100 text-gray-700'], pedido: ['pedido', 'bg-blue-100 text-blue-800'], gerando: ['gerando…', 'bg-blue-100 text-blue-800'],
+                pronto: ['pronto', 'bg-green-100 text-green-800'], erro: ['erro', 'bg-red-100 text-red-800'], 'aguardando-esaj': ['aguardando e-SAJ', 'bg-amber-100 text-amber-800'] }[s] || [s, 'bg-gray-100 text-gray-700'];
+            return `<span class="text-xs px-2 py-0.5 rounded-full ${m[1]}">${escapeHtml(m[0])}</span>`;
+        }
+        function audSemaforoHTML(c) {
+            const cls = { VERDE: 'bg-green-600', AMARELO: 'bg-amber-500', VERMELHO: 'bg-red-600' }[String(c || '').toUpperCase()];
+            return cls ? `<span class="inline-flex items-center gap-1 text-xs font-semibold"><span class="w-3 h-3 rounded-full ${cls}"></span>${escapeHtml(String(c).toUpperCase())}</span>` : '';
+        }
+
+        function audPreviaHTML() {
+            const ent = 'border border-gray-300 rounded px-2 py-1 text-sm';
+            const linhas = (aud.previa || []).map((l, i) => `<tr class="border-t">
+                <td class="p-1 text-center"><input type="checkbox" ${l.incluir ? 'checked' : ''} onchange="audPreviaCampo(${i}, 'incluir', this.checked)" aria-label="Incluir linha ${i + 1}"></td>
+                <td class="p-1"><input type="date" class="${ent}" value="${escapeHtml(l.data)}" onchange="audPreviaCampo(${i}, 'data', this.value)"></td>
+                <td class="p-1"><input type="time" class="${ent}" value="${escapeHtml(l.hora)}" onchange="audPreviaCampo(${i}, 'hora', this.value)"></td>
+                <td class="p-1"><input class="${ent} font-mono w-56" value="${escapeHtml(l.numero)}" onchange="audPreviaCampo(${i}, 'numero', this.value); this.value = audFormatarCnj(this.value)"></td>
+                <td class="p-1"><input class="${ent} w-44" list="aud-tipos" value="${escapeHtml(l.tipo)}" onchange="audPreviaCampo(${i}, 'tipo', this.value)"></td>
+                <td class="p-1"><input class="${ent} w-full" value="${escapeHtml(l.classe)}" onchange="audPreviaCampo(${i}, 'classe', this.value)">
+                    ${l.partes ? `<p class="text-xs text-gray-500 mt-0.5 truncate max-w-md" title="${escapeHtml(l.partes)}">${escapeHtml(l.partes)}</p>` : ''}</td>
+                <td class="p-1 text-xs ${l.situacao && !/^pendente/i.test(l.situacao) ? 'text-red-700 font-semibold' : 'text-gray-600'}">${escapeHtml(l.situacao || '')}</td></tr>`).join('');
+            return `<div class="bg-white border border-cyan-200 rounded-lg p-4 space-y-3">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <h3 class="font-semibold text-gray-800">Conferir a pauta ${aud.pautaNome ? `· <span class="font-normal text-gray-600">${escapeHtml(aud.pautaNome)}</span>` : ''}</h3>
+                    <span class="text-xs text-gray-500">Corrija o que o leitor errou; só as linhas marcadas são gravadas.</span></div>
+                ${aud.erro ? `<p class="text-sm text-red-700">${escapeHtml(aud.erro)}</p>` : ''}
+                <datalist id="aud-tipos">${[...new Set(AUD_TIPOS.map(t => t[1]))].map(t => `<option value="${escapeHtml(t)}">`).join('')}</datalist>
+                <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-gray-600">
+                    <th class="p-1">Incluir</th><th class="p-1">Data</th><th class="p-1">Hora</th><th class="p-1">Processo</th><th class="p-1">Tipo</th><th class="p-1">Classe / partes</th><th class="p-1">Situação</th></tr></thead>
+                    <tbody>${linhas}</tbody></table></div>
+                <div class="flex gap-2 flex-wrap">
+                    <button onclick="audPreviaLinha()" class="px-3 py-1.5 rounded-md text-sm border border-gray-300 bg-white hover:bg-gray-100">+ Linha</button>
+                    <button onclick="audGravarPauta()" data-gravacao="aud-pauta" class="px-4 py-1.5 rounded-md text-sm bg-cyan-700 text-white hover:bg-cyan-800">Gravar ${(aud.previa || []).filter(l => l.incluir).length} audiência(s)</button>
+                    <button onclick="audPreviaDescartar()" class="px-3 py-1.5 rounded-md text-sm text-gray-600 hover:underline">Descartar</button></div></div>`;
+        }
+
+        function audLinhaHTML(id, a) {
+            const r = a.relatorio || {};
+            const arq = r.arquivo ? `<div class="flex items-center gap-2 mt-1"><code class="text-xs bg-gray-50 border rounded px-1 truncate max-w-md" title="${escapeHtml(r.arquivo)}">${escapeHtml(r.arquivo.split(/[\\/]/).pop())}</code>
+                <button class="text-xs underline text-cyan-700" onclick="audCopiar(${escapeHtml(JSON.stringify(r.arquivo))})">copiar caminho</button></div>` : '';
+            const pode = ['novo', 'erro', 'aguardando-esaj', 'pronto'].includes(r.status || 'novo');
+            return `<li class="border-t py-2">
+                <div class="flex items-start justify-between gap-3 flex-wrap">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap"><span class="font-mono text-sm">${escapeHtml(a.hora || '--:--')}</span>
+                            <span class="font-mono text-sm font-semibold">${escapeHtml(a.numero)}</span>
+                            <span class="text-sm text-gray-700">${escapeHtml(a.tipo || 'tipo a identificar')}</span>
+                            ${audStatusHTML(r)} ${audSemaforoHTML(r.semaforo)}
+                            ${r.status === 'pronto' ? `<span class="text-xs text-gray-600">${escapeHtml(String(r.pessoas ?? '?'))} pessoa(s) a ouvir · depoimento pessoal: ${escapeHtml(r.depoimento || '?')}</span>` : ''}</div>
+                        ${a.classe || a.partes ? `<p class="text-xs text-gray-500 truncate max-w-3xl" title="${escapeHtml(a.partes || '')}">${escapeHtml([a.classe, a.assunto, a.partes].filter(Boolean).join(' · '))}</p>` : ''}
+                        ${r.erro ? `<p class="text-xs text-red-700">${escapeHtml(r.erro)}</p>` : ''}
+                        ${r.resumo ? `<details class="mt-1"><summary class="text-xs text-cyan-700 cursor-pointer">Resumo</summary><pre class="whitespace-pre-wrap text-xs text-gray-800 bg-gray-50 border rounded p-2 mt-1">${escapeHtml(r.resumo)}</pre></details>` : ''}
+                        ${arq}</div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        ${r.status === 'pronto' ? `<label class="text-xs flex items-center gap-1"><input type="checkbox" ${r.conferido ? 'checked' : ''} onchange="audConferir('${id}', this.checked)"> Conferido</label>` : ''}
+                        ${pode ? `<button class="text-xs underline text-cyan-700" onclick="audGerarDia('${escapeHtml(a.data)}', ['${id}'])" data-gravacao="aud-gerar">${r.status === 'pronto' ? 'Regerar' : 'Gerar só este'}</button>` : ''}
+                        <button class="text-xs text-gray-500 hover:text-red-700" onclick="audExcluir('${id}')" aria-label="Excluir audiência ${escapeHtml(a.numero)}">Excluir</button></div></div></li>`;
+        }
+
+        function gabAudienciasHTML() {
+            const hoje = hojeLocal(), amanha = audProximoDiaUtil(hoje);
+            const vivas = Object.entries(gabAudiencias).filter(([, a]) => a && !a.excluida && a.data);
+            const dias = {};
+            for (const [id, a] of vivas) (dias[a.data] = dias[a.data] || []).push([id, a]);
+            const ordem = Object.keys(dias).sort();
+            const futuros = ordem.filter(d => d >= hoje), passados = ordem.filter(d => d < hoje).reverse();
+            const dia = (d) => {
+                const itens = dias[d].sort((x, y) => (x[1].hora || '').localeCompare(y[1].hora || ''));
+                const semRel = itens.filter(([, a]) => (a.relatorio || {}).status !== 'pronto').length;
+                const prontos = itens.length - semRel, conf = itens.filter(([, a]) => (a.relatorio || {}).conferido).length;
+                const indice = (itens.find(([, a]) => (a.relatorio || {}).indice) || [, {}])[1].relatorio?.indice;
+                return `<section class="bg-white border border-gray-200 rounded-lg p-4 ${d === amanha ? 'ring-2 ring-cyan-500' : ''}">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <h3 class="font-semibold text-gray-800">${escapeHtml(audDataBr(d))} ${d === hoje ? '· hoje' : d === amanha ? '· próximo dia útil' : ''}
+                            <span class="text-sm font-normal text-gray-500">· ${itens.length} audiência(s) · ${prontos} relatório(s) pronto(s) · ${conf} conferido(s)</span></h3>
+                        ${semRel && d >= hoje ? `<button onclick="audGerarDia('${d}')" data-gravacao="aud-gerar" class="px-3 py-1.5 rounded-md text-sm bg-cyan-700 text-white hover:bg-cyan-800">Gerar relatórios (${semRel})</button>` : ''}</div>
+                    ${indice ? `<p class="text-xs text-gray-600 mt-1">Índice do lote: <code>${escapeHtml(indice.split(/[\\/]/).pop())}</code> <button class="underline text-cyan-700" onclick="audCopiar(${escapeHtml(JSON.stringify(indice))})">copiar caminho</button></p>` : ''}
+                    <ul class="mt-2">${itens.map(([id, a]) => audLinhaHTML(id, a)).join('')}</ul></section>`;
+            };
+            return `<div class="space-y-4">
+                <div class="bg-cyan-50 border border-cyan-200 rounded-lg p-4 flex items-center justify-between flex-wrap gap-3">
+                    <div class="text-sm text-gray-700 max-w-3xl">Envie o PDF da pauta: o sistema lê as audiências e você confere antes de gravar. Na véspera, clique em
+                        <b>Gerar relatórios</b> no dia: o executor baixa os autos no e-SAJ (no seu Chrome, logado) e prepara o Relatório Pré-Audiência de cada processo (.docx em Processos\\Audiências).
+                        Todo relatório é rascunho para a sua conferência.</div>
+                    <label class="px-4 py-2 rounded-md text-sm bg-cyan-700 text-white hover:bg-cyan-800 cursor-pointer">${aud.lendo ? 'Lendo…' : 'Enviar pauta (PDF)'}
+                        <input type="file" accept="application/pdf,.pdf" class="hidden" onchange="audLerPauta(this)" ${aud.lendo ? 'disabled' : ''}></label></div>
+                ${aud.previa ? audPreviaHTML() : aud.erro ? `<p class="text-sm text-red-700">${escapeHtml(aud.erro)}</p>` : ''}
+                ${futuros.length ? futuros.map(dia).join('') : '<p class="text-sm text-gray-500">Nenhuma audiência futura gravada.</p>'}
+                ${passados.length ? `<button class="text-sm underline text-gray-600" onclick="aud.anteriores = !aud.anteriores; gabRenderCorpo()">${aud.anteriores ? 'Ocultar' : 'Mostrar'} dias anteriores (${passados.length})</button>
+                    ${aud.anteriores ? passados.map(dia).join('') : ''}` : ''}</div>`;
+        }
+
         // ---------- minutar direto das listas (01/12/2026, pedido do juiz) ----------
         // Botão ao lado do número nas listas de Parados, Meta 2 e Plano CGJ: põe o processo na fila da
         // esteira, como o lote da aba Gabinete (com a reanálise do zero se ele já constava do painel), e
@@ -9634,11 +9944,13 @@
             const docs = gabDocs();
             const nArq = docs.filter(gabArquivado).length;
             const aba = (id, rot) => `<button role="tab" aria-selected="${gab.aba === id}" onclick="gabMostraAba('${id}')" class="px-3 py-1.5 rounded-md text-sm ${gab.aba === id ? 'bg-cyan-700 text-white' : 'text-gray-700 hover:bg-gray-100'}">${rot}</button>`;
-            document.getElementById('gab-abas').innerHTML = aba('esteira', `Esteira <span class="opacity-75">${gabNaEsteira().length}</span>`) + aba('arquivo', `Arquivo <span class="opacity-75">${nArq}</span>`);
+            document.getElementById('gab-abas').innerHTML = aba('esteira', `Esteira <span class="opacity-75">${gabNaEsteira().length}</span>`) + aba('arquivo', `Arquivo <span class="opacity-75">${nArq}</span>`)
+                + aba('audiencias', `Audiências <span class="opacity-75">${Object.values(gabAudiencias).filter(a => a && !a.excluida && a.data >= hojeLocal()).length}</span>`);
             document.getElementById('gab-barra').classList.toggle('hidden', gab.aba !== 'esteira');
             document.getElementById('gab-barra-arq').classList.toggle('hidden', gab.aba !== 'arquivo');
             if (!gabCarregado && !gabErroLeitura) { corpo.innerHTML = ''; return; }
             if (gab.aba === 'arquivo') { corpo.innerHTML = gabArquivoHTML(); return; }
+            if (gab.aba === 'audiencias') { corpo.innerHTML = gabAudienciasHTML(); return; }
 
             const botao = (ativo, rot, acao) => `<button onclick="${acao}" aria-pressed="${ativo}" class="px-3 py-1.5 rounded-md text-sm border ${ativo ? 'bg-cyan-700 text-white border-cyan-700' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'}">${rot}</button>`;
             document.getElementById('gab-vista').innerHTML =

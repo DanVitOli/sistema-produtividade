@@ -239,6 +239,24 @@ rearma o gatilho sozinho. A aba só pede o modo `completo`: os modos `sincroniza
 `confirmar` do Painel ficaram sem uso, porque lançamento, aprovação e conferência agora
 acontecem dentro do sistema.
 
+### `gabinete/audiencias/<id>` e `gabinete/pautas/<id>` (relatório pré-audiência, 12/12/2026)
+
+- A seção Audiências da aba Gabinete lê o PDF da pauta no navegador (pdf.js, com SRI). O PDF não sobe para o banco.
+- O juiz confere as linhas extraídas. A aba grava:
+  - `gabinete/pautas/<id>`: `{arquivo, enviadaEm, enviadaPor, linhas}`;
+  - uma audiência por linha em `gabinete/audiencias/<id>`: `{data "AAAA-MM-DD", hora, numero, tipo, classe, pautaId, criadaEm, excluida, relatorio: {status}}`.
+  - Uma linha só não é gravada de novo se já existir uma audiência ativa com o mesmo número (20 dígitos), a mesma data e a mesma hora.
+- O botão "Gerar relatórios" (do dia, ou "Gerar só este"):
+  - grava o gatilho `{status: "pendente", modo: "audiencias", dia}` por transação, que é recusada se já houver pedido pendente ou em curso;
+  - depois marca `relatorio.status` "pedido".
+- O executor, no modo "audiencias":
+  - lê os pedidos com `integracao_sistema.py audiencias-pedidas`;
+  - baixa os autos no e-SAJ;
+  - roda a skill `relatorio-pre-audiencia`;
+  - devolve o resultado com `audiencia-mesclar` (PATCH por caminho): `relatorio.{status gerando|pronto|erro|aguardando-esaj, semaforo, pessoas, depoimento, resumo, arquivo, indice, geradoEm, erro}`.
+- Campos só do juiz, que o script recusa gravar: `relatorio.conferido`, `relatorio.conferidoEm` e `excluida`. A exclusão é lógica.
+- Os .docx ficam em `OneDrive\Desktop\Processos\Audiências\<AAAA-MM-DD>\`.
+
 ### O que deixou de existir
 
 - `sistema/produtividade` (snapshot copiado para o Painel) e a ponte manual de
