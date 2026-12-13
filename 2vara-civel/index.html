@@ -916,6 +916,9 @@
     <!-- Módulo Plano de Trabalho da Corregedoria (01/12/2026) -->
     <div id="planocgj-view" class="hidden"></div>
 
+    <!-- Módulo Acervo da Unidade (planilha "Processos em andamento" do e-SAJ; 13/12/2026) -->
+    <div id="unidade-view" class="hidden"></div>
+
 
     <!-- Módulo Gabinete (esteira do Painel do Gabinete; apenas juiz) -->
     <div id="gabinete-view" class="hidden"></div>
@@ -2947,10 +2950,12 @@
             meta2: 'Meta 2 — Julgamento de Antigos',
             acervo: 'Acervo do Gabinete',
             gabinete: 'Gabinete',
-            planocgj: 'Plano de Trabalho — Corregedoria'
+            planocgj: 'Plano de Trabalho — Corregedoria',
+            unidade: 'Acervo da Unidade — Processos em Andamento'
         };
 
         const ICONES_NAV = {
+            unidade: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 4.5h12v8.5h-12z"/><path d="M3 4.5V2.5h9v2M5.5 8h4"/></svg>',
             planocgj: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="1.5" width="10" height="12" rx="1.5"/><path d="M5 5.5l1.2 1.2L8.5 4.5M5 10h5"/></svg>',
             dashboard: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="8.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="8.5" width="5" height="5" rx="1"/><rect x="8.5" y="8.5" width="5" height="5" rx="1"/></svg>',
             registro: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7.5 2v11M2 7.5h11"/></svg>',
@@ -2983,6 +2988,7 @@
             html += itemNav('historico', 'Histórico');
 
             html += '<div class="grupo">Metas</div>';
+            html += itemNav('unidade', 'Acervo da unidade');
             html += itemNav('meta180', 'Parados (180 a 60)');
             html += itemNav('meta2', 'Meta 2');
             html += itemNav('planocgj', 'Plano CGJ');
@@ -3150,6 +3156,9 @@
                     case 'planocgj':
                         renderPlanoCgj();
                         break;
+                    case 'unidade':
+                        renderUnidade();
+                        break;
                     case 'painelia': // tela retirada em 17/11/2026: o endereço antigo abre a aba Gabinete
                         showView('gabinete');
                         return;
@@ -3167,6 +3176,301 @@
                 log(`Erro ao carregar view ${view}`, error);
                 showNotification(`Erro ao carregar ${view}`, 'error');
             }
+        }
+
+        // ==================== ACERVO DA UNIDADE (planilha "Processos em andamento" do e-SAJ) ====================
+        // 13/12/2026: o juiz envia a planilha exportada do e-SAJ e o sistema guarda a posição mais recente em
+        // acervoUnidade/atual (processos por chave: [número, classe, data da última movimentação, movimento,
+        // complemento, último local físico]). Ela alimenta a aba Acervo da unidade (painel e fila de conclusos)
+        // e aparece nas listas do 180 e da Meta 2 apenas como informação: o cumprimento dessas listas
+        // continua a depender das minutas, como antes.
+        let unidade = null;
+        let unidadeMapa = new Map();
+        let unidadeCarregado = false, unidadeListener = false, unidadeLido = false;
+        let unidadeImport = null;
+        let unidadeUI = { aba: 'conclusos', tipo: '', busca: '', classe: '', mov: '', faixa: '', limite: 200 };
+        let unidadeBuscaTimer = null;
+        const UNIDADE_CONCLUSOS = [['Concluso para Despacho', 'Despacho'], ['Concluso para Decisão', 'Decisão'], ['Concluso para Sentença', 'Sentença']];
+        const UNIDADE_FAIXAS = [['', 'Qualquer tempo'], ['0-30', 'Até 30 dias'], ['31-60', '31 a 60 dias'], ['61-100', '61 a 100 dias'], ['101-180', '101 a 180 dias'], ['181-999999', 'Mais de 180 dias']];
+
+        function unidadeGarantir() {
+            if (unidadeListener || !database) return;
+            unidadeListener = true;
+            database.ref('acervoUnidade/atual').on('value', (snap) => {
+                unidade = snap.val();
+                unidadeLido = true;
+                const mapa = new Map();
+                for (const [chave, v] of Object.entries(unidade?.processos || {})) {
+                    if (!Array.isArray(v)) continue;
+                    mapa.set(chave, { chave, numero: v[0] || '', classe: v[1] || '', data: v[2] || '', mov: v[3] || '', compl: v[4] || '', local: v[5] || '' });
+                }
+                unidadeMapa = mapa;
+                unidadeCarregado = !!unidade;
+                if (currentView === 'unidade') renderUnidade();
+                if (currentView === 'meta180') renderMeta180();
+                if (currentView === 'meta2') renderMeta2Painel();
+            }, (e) => log('Erro ao ler acervoUnidade', e));
+        }
+
+        function unidadeConclusoTipo(mov) {
+            const t = UNIDADE_CONCLUSOS.find(([m]) => mov === m);
+            return t ? t[1] : '';
+        }
+
+        function unidadeNumero(txt) {
+            const s = String(txt || '').replace(/\s+/g, '');
+            const m = /^(\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4})(?:\/(\d{1,4}))?$/.exec(s);
+            if (!m) return '';
+            return m[2] ? `${m[1]}/${m[2].padStart(4, '0')}` : m[1];
+        }
+
+        // texto curto para as listas do 180 e da Meta 2 e para o contexto do executor
+        function unidadeInfoHTML(chave, desde) {
+            if (!unidadeCarregado) return '';
+            const pos = unidade?.posicao ? formatarDataBrasilia(unidade.posicao) : '';
+            const e = unidadeMapa.get(chave);
+            if (!e) return `<div class="text-xs text-gray-600 mt-1">📂 Não consta do acervo em andamento do e-SAJ (posição de ${pos}): baixado, arquivado ou redistribuído? Confira.</div>`;
+            const depois = desde && e.data && e.data > desde;
+            return `<div class="text-xs ${depois ? 'text-blue-700' : 'text-gray-500'} mt-1">📂 e-SAJ (posição de ${pos}): ${escapeHtml(e.mov || 'sem movimentação')}${e.data ? ' em ' + formatarDataBrasilia(e.data) : ''}${depois ? ' · movimentado depois da lista' : ''}</div>`;
+        }
+
+        function unidadeLerPlanilha(event) {
+            const input = event.target;
+            const file = input.files?.[0];
+            if (!file) return;
+            if (typeof XLSX === 'undefined') { showNotification('Biblioteca de planilhas indisponível. Recarregue a página.', 'error'); return; }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', cellText: true });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const linhas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+                    const brutas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+                    const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+                    const iCab = linhas.findIndex(l => l.some(c => norm(c) === 'processo') && l.some(c => norm(c).startsWith('ultima movimenta')));
+                    if (iCab < 0) throw new Error('não encontrei as colunas "Processo" e "Última Movimentação". Use a planilha "Processos em andamento" do e-SAJ.');
+                    const cab = linhas[iCab].map(norm);
+                    const col = pred => cab.findIndex(pred);
+                    const cP = col(c => c === 'processo'), cC = col(c => c === 'classe'), cD = col(c => c === 'data'),
+                        cM = col(c => c.startsWith('ultima movimenta')), cX = col(c => c.startsWith('complemento movimento')),
+                        cL = col(c => c === 'ultimo local fisico');
+                    const processos = {};
+                    let invalidos = 0, repetidos = 0;
+                    for (let i = iCab + 1; i < linhas.length; i++) {
+                        const l = linhas[i] || [];
+                        const bruto = String(l[cP] || '').trim();
+                        const numero = unidadeNumero(bruto);
+                        if (!numero) { if (bruto) invalidos++; continue; }
+                        const txt = (c, max = 200) => c >= 0 ? String(l[c] ?? '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+                        const chave = normalizarNumeroCNJ(numero);
+                        if (processos[chave]) repetidos++;
+                        processos[chave] = [numero, txt(cC), cD >= 0 ? lerDataPlanilha(brutas[i]?.[cD], l[cD]) : '', txt(cM), txt(cX), txt(cL)];
+                    }
+                    const total = Object.keys(processos).length;
+                    if (!total) throw new Error('nenhum número de processo válido na planilha.');
+                    const mod = new Date(file.lastModified || Date.now());
+                    unidadeImport = { arquivo: file.name, total, invalidos, repetidos, processos,
+                        posicao: mod.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) };
+                    renderUnidade();
+                } catch (e) {
+                    log('Erro ao ler a planilha do acervo', e);
+                    showNotification('Não foi possível ler a planilha: ' + (e.message || e), 'error');
+                } finally {
+                    input.value = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function unidadeCancelarImport() { unidadeImport = null; renderUnidade(); }
+
+        async function unidadeGravar() {
+            if (!currentUser?.isJuiz || !unidadeImport || !database) return;
+            const posicao = document.getElementById('unidade-posicao')?.value || getHojeString();
+            if (!iniciarGravacao('unidade-gravar')) return;
+            try {
+                await database.ref('acervoUnidade/atual').set({
+                    posicao, arquivo: unidadeImport.arquivo, total: unidadeImport.total,
+                    enviadoEm: new Date().toISOString(), enviadoPor: currentUser.nome || '',
+                    processos: unidadeImport.processos
+                });
+                showNotification(`Acervo da unidade atualizado: ${unidadeImport.total} processos (posição de ${formatarDataBrasilia(posicao)}).`, 'success');
+                unidadeImport = null;
+                renderUnidade();
+            } catch (e) {
+                avisarFalhaGravacao(e, 'Não foi possível gravar o acervo da unidade');
+            } finally {
+                encerrarGravacao('unidade-gravar');
+            }
+        }
+
+        function unidadeResumo(itens) {
+            const r = { total: itens.length, conclusos: 0, tipos: {}, parados100: 0 };
+            for (const [, t] of UNIDADE_CONCLUSOS) r.tipos[t] = { total: 0, mais30: 0 };
+            for (const it of itens) {
+                const t = unidadeConclusoTipo(it.mov);
+                const dias = it.data ? diasParadoMeta180(it.data) : 0;
+                if (t) { r.conclusos++; r.tipos[t].total++; if (dias > 30) r.tipos[t].mais30++; }
+                if (dias > 100) r.parados100++;
+            }
+            return r;
+        }
+
+        function renderUnidade() {
+            const view = document.getElementById('unidade-view');
+            if (!view) return;
+            view.classList.remove('hidden');
+            unidadeGarantir();
+            const juiz = !!currentUser?.isJuiz;
+            const envio = juiz ? `
+                <input type="file" id="unidade-arquivo" accept=".xls,.xlsx" class="hidden" onchange="unidadeLerPlanilha(event)">
+                <button onclick="document.getElementById('unidade-arquivo').click()" class="no-print bg-cyan-700 text-white px-3 py-1.5 rounded text-sm hover:bg-cyan-800">📤 Enviar planilha do e-SAJ</button>` : '';
+
+            let previa = '';
+            if (unidadeImport) {
+                const itensNovos = Object.values(unidadeImport.processos).map(v => ({ mov: v[3], data: v[2] }));
+                const rn = unidadeResumo(itensNovos);
+                previa = `
+                    <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-4">
+                        <div class="font-medium text-amber-900 mb-1">Planilha lida: ${escapeHtml(unidadeImport.arquivo)}</div>
+                        <div class="text-sm text-amber-800">${rn.total} processos em andamento · ${rn.conclusos} conclusos (${UNIDADE_CONCLUSOS.map(([, t]) => `${rn.tipos[t].total} para ${t.toLowerCase()}`).join(', ')})${unidadeImport.invalidos ? ` · ${unidadeImport.invalidos} linha(s) sem número válido, ignoradas` : ''}${unidadeImport.repetidos ? ` · ${unidadeImport.repetidos} número(s) repetido(s)` : ''}${unidade?.total ? ` · posição atual no sistema: ${unidade.total} processos` : ''}</div>
+                        <div class="flex items-center gap-2 flex-wrap mt-3">
+                            <label class="text-sm text-amber-900">Posição de</label>
+                            <input type="date" id="unidade-posicao" value="${escapeAttr(unidadeImport.posicao)}" class="border border-amber-300 rounded px-2 py-1 text-sm">
+                            <button onclick="unidadeGravar()" data-gravacao="unidade-gravar" class="bg-green-600 text-white px-3 py-1.5 rounded text-sm hover:bg-green-700">Gravar e substituir a posição atual</button>
+                            <button onclick="unidadeCancelarImport()" class="bg-gray-200 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-300">Cancelar</button>
+                        </div>
+                    </div>`;
+            }
+
+            if (!unidadeCarregado) {
+                view.innerHTML = `
+                    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                        <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+                            <h2 class="text-xl font-semibold text-gray-800">Acervo da unidade</h2>
+                            ${envio}
+                        </div>
+                        ${previa}
+                        <p class="text-sm text-gray-600">${unidadeLido ? 'Nenhuma planilha enviada ainda.' : 'Carregando…'} ${juiz ? 'No e-SAJ, exporte o relatório "Processos em andamento" da vara em Excel e envie aqui.' : 'O juiz envia a planilha do e-SAJ.'}</p>
+                    </div>`;
+                return;
+            }
+
+            const itens = [...unidadeMapa.values()];
+            const r = unidadeResumo(itens);
+            const diasPos = unidade.posicao ? diasParadoMeta180(unidade.posicao) : 0;
+            const card = (valor, rotulo, sub, cor, onclick) => `
+                <div class="bg-white rounded-lg shadow-md p-4 text-center ${onclick ? 'cursor-pointer hover:ring-2 hover:ring-cyan-300' : ''}" ${onclick ? `onclick="${onclick}"` : ''}>
+                    <div class="text-3xl font-bold ${cor}">${valor}</div>
+                    <div class="text-sm text-gray-600">${rotulo}</div>
+                    ${sub ? `<div class="text-xs text-gray-500 mt-1">${sub}</div>` : ''}
+                </div>`;
+            const contar = (campo) => {
+                const c = {};
+                itens.forEach(i => { const k = i[campo] || '(sem informação)'; c[k] = (c[k] || 0) + 1; });
+                return Object.entries(c).sort((a, b) => b[1] - a[1]);
+            };
+            const opcoes = (lista, atual) => lista.map(([k, n]) => `<option value="${escapeAttr(k)}" ${k === atual ? 'selected' : ''}>${escapeHtml(k)} (${n})</option>`).join('');
+            const aba = (id, rot) => `<button onclick="unidadeUI.aba='${id}'; unidadeUI.limite=200; renderUnidade()" class="px-3 py-1.5 rounded-t text-sm font-medium ${unidadeUI.aba === id ? 'bg-white text-cyan-800 shadow' : 'text-gray-600 hover:text-gray-800'}">${rot}</button>`;
+
+            view.innerHTML = `
+                <div class="bg-white rounded-lg shadow-md p-6 mb-4">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                            <h2 class="text-xl font-semibold text-gray-800">Acervo da unidade</h2>
+                            <p class="text-sm text-gray-600">Planilha "Processos em andamento" do e-SAJ · posição de ${formatarDataBrasilia(unidade.posicao)} · enviada por ${escapeHtml(unidade.enviadoPor || '—')}${diasPos > 7 ? ` · <span class="text-orange-700 font-medium">posição de ${diasPos} dias atrás: envie uma planilha nova</span>` : ''}</p>
+                        </div>
+                        ${envio}
+                    </div>
+                </div>
+                ${previa}
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
+                    ${card(r.total, 'Processos em andamento', '', 'text-gray-800', "unidadeUI.aba='todos'; unidadeUI.tipo=''; unidadeUI.mov=''; renderUnidade()")}
+                    ${card(r.conclusos, 'Conclusos ao gabinete', '', 'text-cyan-700', "unidadeUI.aba='conclusos'; unidadeUI.tipo=''; renderUnidade()")}
+                    ${UNIDADE_CONCLUSOS.map(([, t]) => card(r.tipos[t].total, `Conclusos para ${t.toLowerCase()}`, `${r.tipos[t].mais30} há mais de 30 dias`, r.tipos[t].mais30 ? 'text-orange-600' : 'text-green-700', `unidadeUI.aba='conclusos'; unidadeUI.tipo='${t}'; renderUnidade()`)).join('')}
+                </div>
+                <div class="flex gap-1 no-print">${aba('conclusos', `Fila de conclusos (${r.conclusos})`)}${aba('todos', `Todos os processos (${r.total})`)}</div>
+                <div class="bg-white rounded-lg shadow-md p-4 mb-6">
+                    <div class="flex flex-wrap gap-2 mb-3 no-print">
+                        <input type="text" id="unidade-busca" placeholder="Buscar número" value="${escapeAttr(unidadeUI.busca)}" oninput="unidadeUI.busca=this.value; clearTimeout(unidadeBuscaTimer); unidadeBuscaTimer=setTimeout(renderUnidadeLista, 250)" class="border border-gray-300 rounded px-2 py-1 text-sm w-48">
+                        ${unidadeUI.aba === 'conclusos' ? `
+                            <select onchange="unidadeUI.tipo=this.value; renderUnidadeLista()" class="border border-gray-300 rounded px-2 py-1 text-sm">
+                                <option value="">Despacho, decisão e sentença</option>
+                                ${UNIDADE_CONCLUSOS.map(([, t]) => `<option value="${t}" ${unidadeUI.tipo === t ? 'selected' : ''}>Para ${t.toLowerCase()}</option>`).join('')}
+                            </select>` : `
+                            <select onchange="unidadeUI.mov=this.value; renderUnidadeLista()" class="border border-gray-300 rounded px-2 py-1 text-sm max-w-xs">
+                                <option value="">Toda movimentação</option>${opcoes(contar('mov'), unidadeUI.mov)}
+                            </select>`}
+                        <select onchange="unidadeUI.classe=this.value; renderUnidadeLista()" class="border border-gray-300 rounded px-2 py-1 text-sm max-w-xs">
+                            <option value="">Toda classe</option>${opcoes(contar('classe'), unidadeUI.classe)}
+                        </select>
+                        <select onchange="unidadeUI.faixa=this.value; renderUnidadeLista()" class="border border-gray-300 rounded px-2 py-1 text-sm">
+                            ${UNIDADE_FAIXAS.map(([v, t]) => `<option value="${v}" ${unidadeUI.faixa === v ? 'selected' : ''}>${t}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div id="unidade-lista"></div>
+                </div>`;
+            renderUnidadeLista();
+        }
+
+        function renderUnidadeLista() {
+            const div = document.getElementById('unidade-lista');
+            if (!div || !unidadeCarregado) return;
+            // minutas por número (inteiro, com o sufixo), para dizer se a conclusão já foi atendida no sistema
+            const porChave = new Map();
+            for (const m of Object.values(minutas)) {
+                if (!m || m.status === 'excluida' || !m.numeroProcesso) continue;
+                const k = normalizarNumeroCNJ(m.numeroProcesso);
+                if (!porChave.has(k)) porChave.set(k, []);
+                porChave.get(k).push(m);
+            }
+            const busca = normalizarNumeroCNJ(unidadeUI.busca);
+            const [fMin, fMax] = unidadeUI.faixa ? unidadeUI.faixa.split('-').map(Number) : [null, null];
+            const lista = [...unidadeMapa.values()].map(i => ({ ...i, dias: i.data ? diasParadoMeta180(i.data) : 0, tipo: unidadeConclusoTipo(i.mov) }))
+                .filter(i => {
+                    if (unidadeUI.aba === 'conclusos') {
+                        if (!i.tipo) return false;
+                        if (unidadeUI.tipo && i.tipo !== unidadeUI.tipo) return false;
+                    } else if (unidadeUI.mov && (i.mov || '(sem informação)') !== unidadeUI.mov) return false;
+                    if (unidadeUI.classe && (i.classe || '(sem informação)') !== unidadeUI.classe) return false;
+                    if (fMin !== null && (i.dias < fMin || i.dias > fMax)) return false;
+                    if (busca && !i.chave.includes(busca)) return false;
+                    return true;
+                })
+                .sort((a, b) => b.dias - a.dias || a.numero.localeCompare(b.numero));
+            if (!lista.length) { div.innerHTML = '<p class="text-sm text-gray-500 py-4 text-center">Nenhum processo com esses filtros.</p>'; return; }
+            const mostrar = lista.slice(0, unidadeUI.limite);
+            div.innerHTML = `
+                <div class="text-xs text-gray-500 mb-2">${lista.length} processo(s), do mais antigo para o mais recente${lista.length > mostrar.length ? ` · mostrando ${mostrar.length}` : ''}</div>
+                ${mostrar.map(i => {
+                    const depois = (porChave.get(i.chave) || []).filter(m => (m.data || '') >= i.data).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+                    const m = depois.find(x => x.status === 'assinada') || depois[0];
+                    const minutaInfo = m ? `<div class="text-xs ${m.status === 'assinada' ? 'text-green-700' : 'text-yellow-700'} mt-1">${m.status === 'assinada' ? '✅ Assinada' : '📝 Minutada'} no sistema — ${escapeHtml(m.assessorNome || '')} (${escapeHtml(m.tipoMinuta || '')}${m.data ? ', ' + formatarDataBrasilia(m.data) : ''})</div>` : '';
+                    const faixa = FAIXA_PARADOS_POR_CHAVE[i.chave];
+                    return `
+                    <div class="border ${m?.status === 'assinada' ? 'border-green-200 bg-green-50' : m ? 'border-yellow-200 bg-yellow-50' : 'border-gray-200'} rounded-lg p-3 mb-2">
+                        <div class="flex items-start justify-between flex-wrap gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-mono font-semibold text-gray-800">${escapeHtml(i.numero)}</span>
+                                    ${i.tipo && !m ? gabBotaoMinutar(i.numero, 'acervo') : ''}
+                                    ${i.tipo ? `<span class="px-2 py-1 rounded text-xs bg-cyan-100 text-cyan-800">Concluso · ${i.tipo}</span>` : ''}
+                                    ${CHAVES_META2_A_JULGAR.has(i.chave) ? '<span class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-800 font-medium">⚖️ Meta 2</span>' : ''}
+                                    ${faixa ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[faixa] || {}).chip || 'bg-gray-100 text-gray-700'}" title="Na lista de parados da Corregedoria">${faixa}</span>` : ''}
+                                    ${i.local ? `<span class="px-2 py-1 rounded text-xs bg-orange-100 text-orange-800">${escapeHtml(i.local)}</span>` : ''}
+                                </div>
+                                <div class="text-sm text-gray-600 mt-1">${escapeHtml(i.classe)}</div>
+                                <div class="text-xs text-gray-500 mt-1">${escapeHtml(i.mov)}${i.compl ? ' — ' + escapeHtml(i.compl) : ''}</div>
+                                ${minutaInfo}
+                            </div>
+                            <div class="text-right text-xs text-gray-500 shrink-0">
+                                <div>Última mov.: ${i.data ? formatarDataBrasilia(i.data) : '—'}</div>
+                                <div class="${i.dias > 100 ? 'text-red-600 font-semibold' : i.dias > 30 ? 'text-orange-600' : ''}">${i.dias} dias</div>
+                            </div>
+                        </div>
+                    </div>`;
+                }).join('')}
+                ${lista.length > mostrar.length ? `<div class="text-center mt-3 no-print"><button onclick="unidadeUI.limite += 200; renderUnidadeLista()" class="bg-gray-100 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-200">Mostrar mais ${Math.min(200, lista.length - mostrar.length)}</button></div>` : ''}`;
         }
 
         // ==================== ACERVO DO GABINETE (teses, modelos e skills para minutar com o Claude) ====================
@@ -7471,6 +7775,7 @@
         function renderMeta180() {
             const view = document.getElementById('meta180-view');
             if (!view) return;
+            unidadeGarantir();
             view.classList.remove('hidden');
 
             if (!document.getElementById('meta180-resumo') || view.dataset.faixaAtiva !== faixaAtiva) {
@@ -7743,6 +8048,7 @@
                                 <div class="text-sm text-gray-600 mt-1">${escapeHtml(item.classe)}${item.assunto ? ' — ' + escapeHtml(item.assunto) : ''}</div>
                                 ${minutaInfo}
                                 ${cartInfo}${saiuInfo}
+                                ${unidadeInfoHTML(item.chave, item.ultimaMov)}
                                 ${obsInfo}
                             </div>
                             <div class="text-right text-xs text-gray-500 flex flex-col items-end gap-1">
@@ -8170,6 +8476,7 @@
         }
 
         function renderMeta2Painel() {
+            unidadeGarantir();
             const view = document.getElementById('meta2-view');
             if (!view) return;
             view.classList.remove('hidden');
@@ -8361,6 +8668,7 @@
                                 <div class="text-sm text-gray-600 mt-1">${escapeHtml(item.classe)}${item.assunto ? ' — ' + escapeHtml(item.assunto) : ''}</div>
                                 ${minutaInfo}
                                 ${outraInfo}
+                                ${item.grupo === 'a_julgar' ? unidadeInfoHTML(item.chave, '') : ''}
                                 ${obsInfo}
                             </div>
                             ${item.grupo === 'a_julgar' ? `
@@ -9661,12 +9969,14 @@
             const chave = normalizarNumeroCNJ(numero);
             const it180 = (typeof getStatusMeta180 === 'function' ? getStatusMeta180() : []).find(i => i.chave === chave);
             const itM2 = (typeof PROCESSOS_META2 !== 'undefined' ? PROCESSOS_META2 : []).find(i => i.chave === chave);
-            const rot = { parados: 'lista de processos parados', meta2: 'lista da Meta 2', plano: 'aba Plano CGJ' }[origem] || 'sistema';
+            const itU = (typeof unidadeMapa !== 'undefined') ? unidadeMapa.get(chave) : null;
+            const rot = { parados: 'lista de processos parados', meta2: 'lista da Meta 2', plano: 'aba Plano CGJ', acervo: 'fila de conclusos da aba Acervo da unidade' }[origem] || 'sistema';
             const partes = [`Pedido pelo juiz a partir da ${rot}.`];
             if (it180) partes.push(`Parado há ${diasParadoMeta180(it180.ultimaMov)} dias (última movimentação em ${formatarDataBrasilia(it180.ultimaMov)}; local: ${it180.local || 'não informado'}).`);
+            if (itU) partes.push(`No e-SAJ (posição de ${formatarDataBrasilia(unidade.posicao)}): ${itU.mov || 'sem movimentação'}${itU.data ? ' em ' + formatarDataBrasilia(itU.data) : ''}.`);
             if (CHAVES_META2_A_JULGAR.has(chave)) partes.push('Processo da Meta 2 do CNJ ainda sem julgamento.');
             if (it180 && it180.local === 'Cartório') partes.push('Na lista da Corregedoria ele está no Cartório: veja se há ato do gabinete a praticar antes de minutar.');
-            return { classe: (it180 && it180.classe) || (itM2 && itM2.classe) || '', notas: partes.join(' ') };
+            return { classe: (it180 && it180.classe) || (itM2 && itM2.classe) || (itU && itU.classe) || '', notas: partes.join(' ') };
         }
         function gabBotaoMinutar(numero, origem) {
             if (!currentUser?.isJuiz || !gabCarregado) return '';
@@ -9716,7 +10026,7 @@
         // a situação do botão (na fila, executando) muda com a esteira: redesenha a lista aberta
         let gabRedesenhoListas = null;
         function gabRedesenharListas() {
-            if (!['meta180', 'meta2', 'planocgj'].includes(currentView)) return;
+            if (!['meta180', 'meta2', 'planocgj', 'unidade'].includes(currentView)) return;
             clearTimeout(gabRedesenhoListas);
             gabRedesenhoListas = setTimeout(() => {
                 const foco = document.activeElement;
@@ -9724,6 +10034,7 @@
                 if (currentView === 'meta180') renderListaMeta180();
                 else if (currentView === 'meta2') renderListaMeta2P();
                 else if (currentView === 'planocgj') renderPlanoCgj();
+                else if (currentView === 'unidade') renderUnidadeLista();
             }, 400);
         }
 
@@ -11832,6 +12143,7 @@
                     if (currentView === 'meta180') renderMeta180();
                     if (currentView === 'meta2') renderMeta2Painel();
                     if (currentView === 'planocgj') renderPlanoCgj();
+                    if (currentView === 'unidade') renderUnidadeLista();
                     if (currentView === 'relatorios' && rel.aba !== 'classico' && !rel.editando && !document.getElementById('rel-analitico')?.contains(document.activeElement)) relRender();
 
                     // aba Gabinete: situação no sistema de cada processo da esteira
