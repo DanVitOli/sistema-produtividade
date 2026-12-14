@@ -3211,6 +3211,7 @@
                 if (currentView === 'meta2') renderMeta2Painel();
                 if (currentView === 'planocgj') renderPlanoCgj();
                 if (currentView === 'dashboard') renderDashboard();
+                if (currentView === 'gabinete') gabAtualizar();
                 if (typeof agendarSnapshotPainel === 'function') agendarSnapshotPainel();
             }, (e) => log('Erro ao ler acervoUnidade', e));
         }
@@ -11552,13 +11553,13 @@
 
         // ---------- ligações com as outras abas ----------
         // Etiqueta nos cards da aba Gabinete: processo da lista de paralisados do plano ainda não resolvido.
-        let planoCache180 = { min: null, plano: null, mapa: new Map() };
+        let planoCache180 = { min: null, plano: null, esaj: null, mapa: new Map() };
         function planoEtiquetaGab(numero) {
             const d = normalizarNumeroCNJ(numero);
             if (d.length < 20) return '';
             // cache: a aba Gabinete chama isto em cada card; recalcula só quando minutas ou o plano mudam
-            if (planoCache180.min !== minutas || planoCache180.plano !== planoCgj) {
-                planoCache180 = { min: minutas, plano: planoCgj, mapa: new Map(getStatusMeta180().map(x => [x.chave, x])) };
+            if (planoCache180.min !== minutas || planoCache180.plano !== planoCgj || planoCache180.esaj !== unidadeMapa) {
+                planoCache180 = { min: minutas, plano: planoCgj, esaj: unidadeMapa, mapa: new Map(getStatusMeta180().map(x => [x.chave, x])) };
             }
             const it = planoCache180.mapa.get(d);
             if (!it || it.status === 'cumprido') return '';
