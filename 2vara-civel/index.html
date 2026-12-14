@@ -3304,16 +3304,48 @@
             }
         }
 
-        function unidadeResumo(itens) {
-            const r = { total: itens.length, conclusos: 0, tipos: {}, parados100: 0 };
-            for (const [, t] of UNIDADE_CONCLUSOS) r.tipos[t] = { total: 0, mais30: 0 };
+        // 14/12/2026: concluso cuja minuta foi ASSINADA no sistema com data igual ou posterior à última
+        // movimentação da planilha está atendido: sai da fila e dos números até a próxima planilha
+        // (minuta só minutada, sem assinatura, continua contando como concluso).
+        function unidadeMinutasPorChave() {
+            const porChave = new Map();
+            for (const m of Object.values(minutas)) {
+                if (!m || m.status === 'excluida' || !m.numeroProcesso) continue;
+                const k = normalizarNumeroCNJ(m.numeroProcesso);
+                if (!porChave.has(k)) porChave.set(k, []);
+                porChave.get(k).push(m);
+            }
+            return porChave;
+        }
+        function unidadeAssinadaDepois(item, porChave) {
+            return (porChave.get(item.chave) || []).some(m => m.status === 'assinada' && (m.data || '') >= (item.data || ''));
+        }
+
+        function unidadeResumo(itens, porChave = new Map()) {
+            const r = { total: itens.length, conclusos: 0, assinados: 0, tipos: {}, parados100: 0 };
+            for (const [, t] of UNIDADE_CONCLUSOS) r.tipos[t] = { total: 0, mais30: 0, assinados: 0 };
             for (const it of itens) {
                 const t = unidadeConclusoTipo(it.mov);
                 const dias = it.data ? diasParadoMeta180(it.data) : 0;
-                if (t) { r.conclusos++; r.tipos[t].total++; if (dias > 30) r.tipos[t].mais30++; }
+                if (t && it.chave && unidadeAssinadaDepois(it, porChave)) { r.assinados++; r.tipos[t].assinados++; }
+                else if (t) { r.conclusos++; r.tipos[t].total++; if (dias > 30) r.tipos[t].mais30++; }
                 if (dias > 100) r.parados100++;
             }
             return r;
+        }
+
+        function unidadeCardsHTML(r) {
+            const card = (valor, rotulo, sub, cor, onclick) => `
+                <div class="bg-white rounded-lg shadow-md p-4 text-center ${onclick ? 'cursor-pointer hover:ring-2 hover:ring-cyan-300' : ''}" ${onclick ? `onclick="${onclick}"` : ''}>
+                    <div class="text-3xl font-bold ${cor}">${valor}</div>
+                    <div class="text-sm text-gray-600">${rotulo}</div>
+                    ${sub ? `<div class="text-xs text-gray-500 mt-1">${sub}</div>` : ''}
+                </div>`;
+            return card(r.total, 'Processos em andamento', '', 'text-gray-800', "unidadeUI.aba='todos'; unidadeUI.tipo=''; unidadeUI.mov=''; renderUnidade()")
+                + card(r.conclusos, 'Conclusos ao gabinete', r.assinados ? `✅ ${r.assinados} assinado(s) desde a planilha` : '', 'text-cyan-700', "unidadeUI.aba='conclusos'; unidadeUI.tipo=''; renderUnidade()")
+                + UNIDADE_CONCLUSOS.map(([, t]) => card(r.tipos[t].total, `Conclusos para ${t.toLowerCase()}`,
+                    `${r.tipos[t].mais30} há mais de 30 dias${r.tipos[t].assinados ? ` · ✅ ${r.tipos[t].assinados} assinado(s)` : ''}`,
+                    r.tipos[t].mais30 ? 'text-orange-600' : 'text-green-700', `unidadeUI.aba='conclusos'; unidadeUI.tipo='${t}'; renderUnidade()`)).join('');
         }
 
         function renderUnidade() {
@@ -3328,7 +3360,7 @@
 
             let previa = '';
             if (unidadeImport) {
-                const itensNovos = Object.values(unidadeImport.processos).map(v => ({ mov: v[3], data: v[2] }));
+                const itensNovos = Object.values(unidadeImport.processos).map(v => ({ mov: v[3], data: v[2] }));  // prévia: números da planilha, sem descontar
                 const rn = unidadeResumo(itensNovos);
                 previa = `
                     <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-4">
@@ -3357,7 +3389,7 @@
             }
 
             const itens = [...unidadeMapa.values()];
-            const r = unidadeResumo(itens);
+            const r = unidadeResumo(itens, unidadeMinutasPorChave());
             const diasPos = unidade.posicao ? diasParadoMeta180(unidade.posicao) : 0;
             const card = (valor, rotulo, sub, cor, onclick) => `
                 <div class="bg-white rounded-lg shadow-md p-4 text-center ${onclick ? 'cursor-pointer hover:ring-2 hover:ring-cyan-300' : ''}" ${onclick ? `onclick="${onclick}"` : ''}>
@@ -3384,12 +3416,8 @@
                     </div>
                 </div>
                 ${previa}
-                <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
-                    ${card(r.total, 'Processos em andamento', '', 'text-gray-800', "unidadeUI.aba='todos'; unidadeUI.tipo=''; unidadeUI.mov=''; renderUnidade()")}
-                    ${card(r.conclusos, 'Conclusos ao gabinete', '', 'text-cyan-700', "unidadeUI.aba='conclusos'; unidadeUI.tipo=''; renderUnidade()")}
-                    ${UNIDADE_CONCLUSOS.map(([, t]) => card(r.tipos[t].total, `Conclusos para ${t.toLowerCase()}`, `${r.tipos[t].mais30} há mais de 30 dias`, r.tipos[t].mais30 ? 'text-orange-600' : 'text-green-700', `unidadeUI.aba='conclusos'; unidadeUI.tipo='${t}'; renderUnidade()`)).join('')}
-                </div>
-                <div class="flex gap-1 no-print">${aba('conclusos', `Fila de conclusos (${r.conclusos})`)}${aba('todos', `Todos os processos (${r.total})`)}</div>
+                <div id="unidade-cards" class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">${unidadeCardsHTML(r)}</div>
+                <div class="flex gap-1 no-print">${aba('conclusos', `Fila de conclusos (<span id="unidade-n-conclusos">${r.conclusos}</span>)`)}${aba('todos', `Todos os processos (${r.total})`)}</div>
                 <div class="bg-white rounded-lg shadow-md p-4 mb-6">
                     <div class="flex flex-wrap gap-2 mb-3 no-print">
                         <input type="text" id="unidade-busca" placeholder="Buscar número" value="${escapeAttr(unidadeUI.busca)}" oninput="unidadeUI.busca=this.value; clearTimeout(unidadeBuscaTimer); unidadeBuscaTimer=setTimeout(renderUnidadeLista, 250)" class="border border-gray-300 rounded px-2 py-1 text-sm w-48">
@@ -3397,7 +3425,8 @@
                             <select onchange="unidadeUI.tipo=this.value; renderUnidadeLista()" class="border border-gray-300 rounded px-2 py-1 text-sm">
                                 <option value="">Despacho, decisão e sentença</option>
                                 ${UNIDADE_CONCLUSOS.map(([, t]) => `<option value="${t}" ${unidadeUI.tipo === t ? 'selected' : ''}>Para ${t.toLowerCase()}</option>`).join('')}
-                            </select>` : `
+                            </select>
+                            <label class="text-sm text-gray-600 flex items-center gap-1"><input type="checkbox" ${unidadeUI.verAssinados ? 'checked' : ''} onchange="unidadeUI.verAssinados=this.checked; renderUnidadeLista()"> mostrar os já assinados</label>` : `
                             <select onchange="unidadeUI.mov=this.value; renderUnidadeLista()" class="border border-gray-300 rounded px-2 py-1 text-sm max-w-xs">
                                 <option value="">Toda movimentação</option>${opcoes(contar('mov'), unidadeUI.mov)}
                             </select>`}
@@ -3417,13 +3446,13 @@
             const div = document.getElementById('unidade-lista');
             if (!div || !unidadeCarregado) return;
             // minutas por número (inteiro, com o sufixo), para dizer se a conclusão já foi atendida no sistema
-            const porChave = new Map();
-            for (const m of Object.values(minutas)) {
-                if (!m || m.status === 'excluida' || !m.numeroProcesso) continue;
-                const k = normalizarNumeroCNJ(m.numeroProcesso);
-                if (!porChave.has(k)) porChave.set(k, []);
-                porChave.get(k).push(m);
-            }
+            const porChave = unidadeMinutasPorChave();
+            // os números acompanham as assinaturas sem redesenhar os filtros
+            const r = unidadeResumo([...unidadeMapa.values()], porChave);
+            const cardsDiv = document.getElementById('unidade-cards');
+            if (cardsDiv) cardsDiv.innerHTML = unidadeCardsHTML(r);
+            const nConc = document.getElementById('unidade-n-conclusos');
+            if (nConc) nConc.textContent = r.conclusos;
             const busca = normalizarNumeroCNJ(unidadeUI.busca);
             const [fMin, fMax] = unidadeUI.faixa ? unidadeUI.faixa.split('-').map(Number) : [null, null];
             const lista = [...unidadeMapa.values()].map(i => ({ ...i, dias: i.data ? diasParadoMeta180(i.data) : 0, tipo: unidadeConclusoTipo(i.mov) }))
@@ -3431,6 +3460,7 @@
                     if (unidadeUI.aba === 'conclusos') {
                         if (!i.tipo) return false;
                         if (unidadeUI.tipo && i.tipo !== unidadeUI.tipo) return false;
+                        if (!unidadeUI.verAssinados && unidadeAssinadaDepois(i, porChave)) return false;
                     } else if (unidadeUI.mov && (i.mov || '(sem informação)') !== unidadeUI.mov) return false;
                     if (unidadeUI.classe && (i.classe || '(sem informação)') !== unidadeUI.classe) return false;
                     if (fMin !== null && (i.dias < fMin || i.dias > fMax)) return false;
