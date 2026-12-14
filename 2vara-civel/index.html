@@ -3209,6 +3209,9 @@
                 if (currentView === 'unidade') renderUnidade();
                 if (currentView === 'meta180') renderMeta180();
                 if (currentView === 'meta2') renderMeta2Painel();
+                if (currentView === 'planocgj') renderPlanoCgj();
+                if (currentView === 'dashboard') renderDashboard();
+                if (typeof agendarSnapshotPainel === 'function') agendarSnapshotPainel();
             }, (e) => log('Erro ao ler acervoUnidade', e));
         }
 
@@ -7583,7 +7586,12 @@
                 // 04/12/2026: processo que não veio na carga nova da Corregedoria foi movimentado
                 const saiuDaLista = !!p.saiuNaCarga;
                 if (status !== 'cumprido' && saiuDaLista) status = 'cumprido';
-                return { ...p, status, minutaRef, cartorioMarca, saiuDaLista };
+                // 14/12/2026 (decisão do juiz): movimentação no e-SAJ depois da última movimentação da lista,
+                // pela planilha da aba Acervo da unidade, tira o processo da paralisação; refeito a cada planilha
+                const esaj = (typeof unidadeMapa !== 'undefined') ? unidadeMapa.get(p.chave) : null;
+                const movEsaj = esaj && esaj.data && p.ultimaMov && esaj.data > p.ultimaMov ? esaj : null;
+                if (status !== 'cumprido' && movEsaj) status = 'cumprido';
+                return { ...p, status, minutaRef, cartorioMarca, saiuDaLista, movEsaj };
             });
         }
 
@@ -8051,7 +8059,9 @@
                         (${escapeHtml(item.minutaRef.tipoMinuta || '')}${item.minutaRef.data ? ', ' + formatarDataBrasilia(item.minutaRef.data) : ''})
                     </div>` : '';
                 const saiuInfo = item.saiuDaLista && !item.minutaRef && !item.cartorioMarca ? `
-                    <div class="text-xs text-green-700 mt-1">🟢 Saiu da lista da Corregedoria na carga de ${escapeHtml(item.saiuNaCarga)}: foi movimentado</div>` : '';
+                    <div class="text-xs text-green-700 mt-1">🟢 Saiu da lista da Corregedoria na carga de ${escapeHtml(item.saiuNaCarga)}: foi movimentado</div>` : ''
+                    + (item.movEsaj && !item.minutaRef && !item.cartorioMarca && !item.saiuDaLista ? `
+                    <div class="text-xs text-green-700 mt-1">🟢 Movimentado no e-SAJ depois da lista (${escapeHtml(item.movEsaj.mov || 'movimentação')} em ${formatarDataBrasilia(item.movEsaj.data)}): saiu da paralisação</div>` : '');
                 const cartInfo = item.cartorioMarca ? `
                     <div class="text-xs text-green-700 mt-1">🏛️ Cumprido pelo Cartório — marcado por ${escapeHtml(item.cartorioMarca.por || '')}${item.cartorioMarca.data ? ', ' + formatarDataBrasilia(item.cartorioMarca.data) : ''} (aba Plano CGJ)</div>` : '';
                 const obs = obsAcompanhamento[item.chave];
@@ -12193,6 +12203,9 @@
                     }
                     showNotification('⚠️ O banco de dados NEGOU o acesso — as regras do Firebase provavelmente expiraram (modo de teste dura 30 dias). Nada foi apagado: publique novas regras no console do Firebase (Realtime Database → Regras) e os dados voltam. NÃO registre minutas até corrigir.', 'error');
                 });
+
+                // Acervo da unidade (planilha do e-SAJ): o 180 usa a movimentação posterior à lista
+                unidadeGarantir();
 
                 // Plano de trabalho da Corregedoria (aba Plano CGJ)
                 database.ref('planoCgj').on('value', (snapshot) => {
