@@ -9344,7 +9344,7 @@
         // computador DELE, acionado só por ele). O juiz continua em gabinete/. Assinar e lançar,
         // Audiências e a esteira do juiz são exclusivos do juiz. A minuta que o assessor envia
         // entra no nome dele, pendente, para a revisão do juiz.
-        const ESTEIRA_ASSESSORES = ['gilbert'];
+        const ESTEIRA_ASSESSORES = ['gilbert', 'laise'];
         function gabTemEsteira() { return !!currentUser && (currentUser.isJuiz || ESTEIRA_ASSESSORES.includes(currentUser.usuario)); }
         function gabBase() { return currentUser?.isJuiz ? 'gabinete' : `esteiras/${currentUser?.usuario}`; }
         function gabAutorIA() { return currentUser?.isJuiz ? PAINEL_IA_ASSESSOR_ID : (currentUser?.assessorId || currentUser?.usuario); }
