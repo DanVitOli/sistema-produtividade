@@ -3001,8 +3001,8 @@
 
             html += '<div class="grupo">Gabinete</div>';
             html += itemNav('acervo', 'Acervo');
-            if (currentUser.isJuiz) {
-                html += itemNav('gabinete', 'Gabinete');
+            if (gabTemEsteira()) {
+                html += itemNav('gabinete', currentUser.isJuiz ? 'Gabinete' : 'Minha esteira');
             }
 
             if (currentUser.isJuiz) {
@@ -9339,6 +9339,17 @@
                 localStorage.setItem('gab-vista', gab.vista);
             } catch (e) { /* ignorado */ }
         }
+        // 20/12/2026: esteira dos assessores (piloto). O assessor liberado tem a esteira dele em
+        // esteiras/<usuario>/ (processos; sistema: gatilho, trava e sinal do executor que roda no
+        // computador DELE, acionado só por ele). O juiz continua em gabinete/. Assinar e lançar,
+        // Audiências e a esteira do juiz são exclusivos do juiz. A minuta que o assessor envia
+        // entra no nome dele, pendente, para a revisão do juiz.
+        const ESTEIRA_ASSESSORES = ['gilbert'];
+        function gabTemEsteira() { return !!currentUser && (currentUser.isJuiz || ESTEIRA_ASSESSORES.includes(currentUser.usuario)); }
+        function gabBase() { return currentUser?.isJuiz ? 'gabinete' : `esteiras/${currentUser?.usuario}`; }
+        function gabAutorIA() { return currentUser?.isJuiz ? PAINEL_IA_ASSESSOR_ID : (currentUser?.assessorId || currentUser?.usuario); }
+        function gabNomeAutorIA() { return currentUser?.isJuiz ? PAINEL_IA_ASSESSOR_NOME : (currentUser?.nome || ''); }
+
         function gabVazio() {
             return { numero: '', classe: '', concluso: hojeLocal(), materia: 'civel', especie: 'sentenca', meta2: false, etapa: 'fila',
                 modo: 'minuta', rigor: 'rigoroso', esforco: 3, biblio: true, juris: true, notas: '', voltar: '', voltarNota: '' };
@@ -9346,9 +9357,9 @@
 
         // ---------- dados ----------
         function gabIniciarListeners() {
-            if (!currentUser?.isJuiz || !database || gabListenersLigados) return;
+            if (!gabTemEsteira() || !database || gabListenersLigados) return;
             gabListenersLigados = true;
-            database.ref('gabinete/processos').on('value', (snapshot) => {
+            database.ref(`${gabBase()}/processos`).on('value', (snapshot) => {
                 gabProcessos = snapshot.val() || {};
                 gabCarregado = true;
                 gabErroLeitura = '';
@@ -9361,12 +9372,12 @@
                 log('Erro ao ler gabinete/processos', error);
                 gabAtualizar();
             });
-            database.ref('gabinete/sistema').on('value', (snapshot) => {
+            database.ref(`${gabBase()}/sistema`).on('value', (snapshot) => {
                 gabSistema = snapshot.val() || {};
                 gabAtualizar();
                 gabRedesenharListas();
             }, (error) => log('Erro ao ler gabinete/sistema', error));
-            database.ref('gabinete/audiencias').on('value', (snapshot) => {
+            if (currentUser.isJuiz) database.ref('gabinete/audiencias').on('value', (snapshot) => {
                 gabAudiencias = snapshot.val() || {};
                 if (gab.aba === 'audiencias') gabAtualizar();
             }, (error) => log('Erro ao ler gabinete/audiencias', error));
@@ -9374,7 +9385,7 @@
         }
 
         function gabAtualizar() {
-            if (currentView !== 'gabinete' || !currentUser?.isJuiz) return;
+            if (currentView !== 'gabinete' || !gabTemEsteira()) return;
             gabRenderTopo();
             gabRenderCorpo();
             if (gab.aberto && gab.aberto !== 'novo' && gab.aberto !== 'lote') {
@@ -9390,7 +9401,7 @@
             return Object.entries(gabProcessos).filter(([, p]) => p && typeof p === 'object').map(([id, p]) => ({ id, ...p }));
         }
         function gabDoc(id) { const p = gabProcessos[id]; return p && typeof p === 'object' ? { id, ...p } : null; }
-        function gabRef(id) { return database.ref(`gabinete/processos/${id}`); }
+        function gabRef(id) { return database.ref(`${gabBase()}/processos/${id}`); }
 
         function gabColunaDe(p) {
             const prod = p.prod?.status;
@@ -9584,7 +9595,7 @@
             if (no) return no.m.assessorNome || nomeDe(no.m.assessorId);
             const st = p.prod?.status;
             if (['lancar', 'lancada', 'assinada'].includes(st)) return 'Juiz';
-            if (['aprovada', 'enviada', 'pendente', 'correcao'].includes(st)) return 'Claude (IA)';
+            if (['aprovada', 'enviada', 'pendente', 'correcao'].includes(st)) return currentUser?.isJuiz ? 'Claude (IA)' : (currentUser?.nome || '');
             return '';
         }
 
@@ -9594,12 +9605,12 @@
         let gabConcTimer = null;
         const gabConcEmCurso = new Set();
         function gabAgendarConciliacao() {
-            if (!currentUser?.isJuiz || !database || !gabCarregado) return;
+            if (!gabTemEsteira() || !database || !gabCarregado) return;
             clearTimeout(gabConcTimer);
             gabConcTimer = setTimeout(gabConciliar, 1500);
         }
         async function gabConciliar() {
-            if (!currentUser?.isJuiz || !database) return;
+            if (!gabTemEsteira() || !database) return;
             // os cards do painel antes dos da pasta: a minuta do executor fica com o card dele, e a cópia da pasta vira duplicata
             const docs = gabDocs().sort((a, b) => Number(a.origem?.tipo === 'pasta') - Number(b.origem?.tipo === 'pasta'));
             const usadas = new Map(docs.filter(p => p.prod?.minutaId).map(p => [p.prod.minutaId, p.id]));
@@ -9628,7 +9639,7 @@
                     }
                     continue;
                 }
-                const st = p.prod?.status || '', m = no.m, ia = m.assessorId === PAINEL_IA_ASSESSOR_ID;
+                const st = p.prod?.status || '', m = no.m, ia = m.assessorId === gabAutorIA();
                 let upd = null;
                 if (m.status === 'assinada') {
                     if (st === 'lancada' || st === 'assinada') continue;
@@ -9665,12 +9676,12 @@
         // abas não geram dois pedidos). O executor muda o status para "disparado" e depois "atendido".
         async function gabPedirExecutor() {
             const novo = { status: 'pendente', modo: 'completo', pedidoEm: new Date().toISOString(), pedidoPor: currentUser.nome };
-            const r = await database.ref('gabinete/sistema/gatilho')
+            const r = await database.ref(`${gabBase()}/sistema/gatilho`)
                 .transaction(v => (v && (v.status === 'pendente' || v.status === 'disparado')) ? undefined : novo);
             return !!r.committed;
         }
         async function gabAtivarExecutor() {
-            if (!currentUser?.isJuiz || !database) return;
+            if (!gabTemEsteira() || !database) return;
             if (!iniciarGravacao('gab-gatilho')) return;
             try {
                 const ok = await gabPedirExecutor();
@@ -10020,7 +10031,7 @@
             return { classe: (it180 && it180.classe) || (itM2 && itM2.classe) || (itU && itU.classe) || '', notas: partes.join(' ') };
         }
         function gabBotaoMinutar(numero, origem) {
-            if (!currentUser?.isJuiz || !gabCarregado) return '';
+            if (!gabTemEsteira() || !gabCarregado) return '';
             const cards = gabCardsDoNumero(numero);
             if (cards.some(p => p.execStatus === 'executando')) return `<span class="no-print">${gabPill('⚙️ executando', 'run', 'O executor está trabalhando neste processo agora')}</span>`;
             const naFila = cards.some(p => p.execStatus === 'fila');
@@ -10031,7 +10042,7 @@
             return `<button type="button" onclick="gabMinutarNumero('${escapeAttr(numero)}', '${escapeAttr(origem)}')" data-gravacao="gab-minutar-${escapeAttr(chave)}" title="${escapeAttr(titulo)}" class="no-print px-2 py-0.5 rounded text-xs font-medium ${naFila ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-cyan-700 text-white hover:bg-cyan-800'}">${rotulo}</button>`;
         }
         async function gabMinutarNumero(numero, origem) {
-            if (!currentUser?.isJuiz || !database) return;
+            if (!gabTemEsteira() || !database) return;
             if (!gabCarregado) { showNotification('A esteira do gabinete ainda está carregando. Tente de novo em instantes.', 'info'); return; }
             const r = validarCNJ(numero);
             if (!r.ok) { showNotification(`Número inválido (${r.motivo}).`, 'warning'); return; }
@@ -10052,7 +10063,7 @@
                         await gabRef(reusa.id).update({ ...p, ...pedido, etapa: 'fila', atoGerado: '', voltar: '', voltarNota: '', voltarEm: '', arquivado: null,
                             atualizadoEm: agora, minutaAnterior: reusa.exec?.arquivo || reusa.minutaAnterior || '', lancarStatus: '' });
                     } else {
-                        await database.ref('gabinete/processos').push().set({ ...p, ...pedido, origem: { tipo: origem === 'meta2' ? 'meta2' : 'lista', pedidoBalcaoId: '' },
+                        await database.ref(`${gabBase()}/processos`).push().set({ ...p, ...pedido, origem: { tipo: origem === 'meta2' ? 'meta2' : 'lista', pedidoBalcaoId: '' },
                             exemplo: false, criadoEm: agora, atualizadoEm: agora });
                     }
                 }
@@ -10117,7 +10128,7 @@
             const view = document.getElementById('gabinete-view');
             if (!view) return;
             view.classList.remove('hidden');
-            if (!currentUser?.isJuiz) {
+            if (!gabTemEsteira()) {
                 view.innerHTML = '<div class="max-w-4xl mx-auto px-4 py-8 text-gray-600">Esta tela é exclusiva do juiz.</div>';
                 return;
             }
@@ -10125,7 +10136,7 @@
             view.innerHTML = `
                 <div class="max-w-7xl mx-auto px-4 py-6 space-y-4">
                     <div class="flex items-center justify-between flex-wrap gap-2">
-                        <h2 class="text-2xl font-bold text-gray-800">Gabinete · esteira de minutas</h2>
+                        <h2 class="text-2xl font-bold text-gray-800">${currentUser.isJuiz ? 'Gabinete' : 'Minha esteira'} · esteira de minutas</h2>
                         <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full">🔒 visível apenas no seu login</span>
                     </div>
                     <div id="gab-topo" class="space-y-3"></div>
@@ -10296,8 +10307,9 @@
             const docs = gabDocs();
             const nArq = docs.filter(gabArquivado).length;
             const aba = (id, rot) => `<button role="tab" aria-selected="${gab.aba === id}" onclick="gabMostraAba('${id}')" class="px-3 py-1.5 rounded-md text-sm ${gab.aba === id ? 'bg-cyan-700 text-white' : 'text-gray-700 hover:bg-gray-100'}">${rot}</button>`;
+            if (!currentUser.isJuiz && gab.aba === 'audiencias') gab.aba = 'esteira';
             document.getElementById('gab-abas').innerHTML = aba('esteira', `Esteira <span class="opacity-75">${gabNaEsteira().length}</span>`) + aba('arquivo', `Arquivo <span class="opacity-75">${nArq}</span>`)
-                + aba('audiencias', `Audiências <span class="opacity-75">${Object.values(gabAudiencias).filter(a => a && !a.excluida && a.data >= hojeLocal()).length}</span>`);
+                + (!currentUser.isJuiz ? '' : aba('audiencias', `Audiências <span class="opacity-75">${Object.values(gabAudiencias).filter(a => a && !a.excluida && a.data >= hojeLocal()).length}</span>`));
             document.getElementById('gab-barra').classList.toggle('hidden', gab.aba !== 'esteira');
             document.getElementById('gab-barra-arq').classList.toggle('hidden', gab.aba !== 'arquivo');
             if (!gabCarregado && !gabErroLeitura) { corpo.innerHTML = ''; return; }
@@ -10476,7 +10488,7 @@
             return `<div class="sticky top-16 z-20 bg-cyan-50 border border-cyan-300 rounded-lg p-2 mb-3 flex flex-wrap items-center gap-2">
                 <span class="text-sm font-medium text-cyan-900 mr-2">${gabPlural(n, 'selecionado', 'selecionados')}</span>
                 ${btn('Pôr na fila e ativar', 'gabLotePorNaFila()', 'bg-cyan-700 text-white hover:bg-cyan-800', !n, 'gab-lote-fila')}
-                ${btn(gab.loteArmado ? `Confirmar: assinar e lançar ${k}` : `Assinar e lançar${k ? ` (${k})` : ''}`, 'gabLoteAssinar()', gab.loteArmado ? 'bg-amber-600 text-white hover:bg-amber-700' : 'bg-green-600 text-white hover:bg-green-700', !k, 'gab-lote-assinar')}
+                ${!currentUser.isJuiz ? '' : btn(gab.loteArmado ? `Confirmar: assinar e lançar ${k}` : `Assinar e lançar${k ? ` (${k})` : ''}`, 'gabLoteAssinar()', gab.loteArmado ? 'bg-amber-600 text-white hover:bg-amber-700' : 'bg-green-600 text-white hover:bg-green-700', !k, 'gab-lote-assinar')}
                 ${btn(gab.excArmado ? `Confirmar exclusão de ${n}` : `Excluir do painel (${n})`, 'gabLoteExcluir()', gab.excArmado ? 'bg-red-700 text-white' : 'bg-white border border-red-300 text-red-700 hover:bg-red-50', !n, 'gab-lote-excluir')}
                 ${btn('Limpar seleção', 'gabLimparSelecao()', 'text-gray-600 underline')}
             </div>`;
@@ -10685,7 +10697,7 @@
                 </div>
                 <div>${rotulo('Tipo de ato', 'gab-f-especie')}<select id="gab-f-especie" class="${entrada}" onchange="gabCampo('especie', this.value)">${Object.entries(GAB_ESPECIES).map(([k, v]) => `<option value="${k}" ${f.especie === k ? 'selected' : ''}>${escapeHtml(v.rotulo)}</option>`).join('')}</select></div>
                 ${marca('meta2', 'Processo da Meta 2 do CNJ')}
-                <div><span class="block text-sm font-medium text-gray-700 mb-1">Etapa</span>${seg('etapa', GAB_ETAPAS.map(x => [x.id, x.nome]))}
+                <div><span class="block text-sm font-medium text-gray-700 mb-1">Etapa</span>${seg('etapa', GAB_ETAPAS.filter(x => currentUser.isJuiz || x.id !== 'assinada').map(x => [x.id, x.nome]))}
                     <p class="text-xs text-gray-500 mt-1">Mudar para “Assinada” lança a minuta no sistema, como “Assinar e lançar” (o tipo do ato vem da aba Sistema).</p></div>
                 ${gabBlocoVoltar(novo)}
                 <div class="flex flex-wrap gap-4">
@@ -10730,7 +10742,7 @@
             return base + '\n\nO juiz devolveu a minuta anterior para ser refeita' + (p.exec?.arquivo ? ` (${p.exec.arquivo})` : '') + '. Refaça a minuta a partir dos autos, seguindo as observações dele' + (nota ? ':\n' + nota : '.');
         }
         async function gabRefazer(imediato) {
-            if (!currentUser?.isJuiz || !database) return;
+            if (!gabTemEsteira() || !database) return;
             if (!String(gab.form?.voltarNota || '').trim()) { showNotification('Escreva o que o Claude deve mudar antes de mandar refazer.', 'warning'); document.getElementById('gab-f-voltar')?.focus(); return; }
             if (!iniciarGravacao('gab-executar')) return;
             try {
@@ -10820,8 +10832,8 @@
                 </fieldset>
                 <p class="text-xs text-gray-500">${escapeHtml(dica)}</p>
                 <div class="flex flex-wrap gap-2 pt-2 border-t border-gray-200">
-                    ${editavel ? `<button onclick="gabAssinarELancar()" data-gravacao="gab-lancar" class="px-3 py-1.5 rounded-md text-sm bg-green-600 text-white hover:bg-green-700">${corrigir ? 'Corrigir no sistema' : 'Assinar e lançar'}</button>` : ''}
-                    ${!lancada && !no && ['', 'aprovada'].includes(st) ? `<button onclick="gabAprovarParaRevisao()" data-gravacao="gab-lancar" class="px-3 py-1.5 rounded-md text-sm border border-purple-600 text-purple-800 hover:bg-purple-50">Aprovar para revisão</button>` : ''}
+                    ${editavel && currentUser.isJuiz ? `<button onclick="gabAssinarELancar()" data-gravacao="gab-lancar" class="px-3 py-1.5 rounded-md text-sm bg-green-600 text-white hover:bg-green-700">${corrigir ? 'Corrigir no sistema' : 'Assinar e lançar'}</button>` : ''}
+                    ${!lancada && !no && ['', 'aprovada'].includes(st) ? `<button onclick="gabAprovarParaRevisao()" data-gravacao="gab-lancar" class="px-3 py-1.5 rounded-md text-sm border border-purple-600 text-purple-800 hover:bg-purple-50">${currentUser.isJuiz ? 'Aprovar para revisão' : 'Enviar ao juiz para revisão'}</button>` : ''}
                     ${(st === 'lancar' || st === 'aprovada') && !no ? `<button onclick="gabDesfazer()" data-gravacao="gab-desfazer" class="px-3 py-1.5 rounded-md text-sm border border-gray-300 text-gray-700 hover:bg-gray-100">${st === 'lancar' ? 'Desfazer assinatura' : 'Desfazer aprovação'}</button>` : ''}
                 </div>
                 <p class="text-xs text-gray-500">“Assinar e lançar” registra a minuta em seu nome, já assinada (chave <span class="font-mono">painel-${escapeHtml(p.id)}</span>), com os mesmos efeitos do Registrar Minuta. “Aprovar para revisão” registra como minuta do Claude (IA), pendente (chave <span class="font-mono">painel-ia-${escapeHtml(p.id)}</span>). Registro existente nunca é sobrescrito.</p>`;
@@ -10855,13 +10867,13 @@
             if (dados.voltar && (dados.voltar !== antesV?.voltar || !antesV?.voltarEm)) dados.voltarEm = dados.atualizadoEm;
             dados.voltarNota = String(dados.voltarNota || '').slice(0, 2000);
             if (idAtual) { await gabRef(idAtual).update(dados); return idAtual; }
-            const ref = database.ref('gabinete/processos').push();
+            const ref = database.ref(`${gabBase()}/processos`).push();
             await ref.set({ ...dados, exemplo: false, criadoEm: dados.atualizadoEm, execStatus: '' });
             gab.aberto = ref.key;
             return ref.key;
         }
         async function gabSalvar() {
-            if (!currentUser?.isJuiz || !database) return;
+            if (!gabTemEsteira() || !database) return;
             if (!iniciarGravacao('gab-salvar')) return;
             const antes = gab.aberto && gab.aberto !== 'novo' ? gabDoc(gab.aberto) : null;
             try {
@@ -10888,7 +10900,7 @@
             }
         }
         async function gabExecutar(imediato) {
-            if (!currentUser?.isJuiz || !database) return;
+            if (!gabTemEsteira() || !database) return;
             if (!iniciarGravacao('gab-executar')) return;
             try {
                 const id = await gabGravarForm();
@@ -10955,6 +10967,7 @@
         // condicional, efeitos e trava). Registro existente com o mesmo painelId só recebe a
         // assinatura/correção. Depois mescla o resultado em gabinete/processos/<id>/prod.
         async function gabLancar(id, tipo, cats, { forcar = false, lancadasAgora = [] } = {}) {
+            if (!currentUser?.isJuiz) return { ok: false, texto: 'só o juiz assina e lança' };
             const p = gabDoc(id);
             if (!p) return { ok: false, texto: 'processo não encontrado' };
             const agora = new Date().toISOString();
@@ -11015,12 +11028,12 @@
                 const arquivo = gabNomeArquivo(p);
                 const pedidoBalcaoId = p.origem?.pedidoBalcaoId && pedidosBalcao[p.origem.pedidoBalcaoId] ? p.origem.pedidoBalcaoId : '';
                 const registro = {
-                    assessorId: PAINEL_IA_ASSESSOR_ID,
-                    assessorNome: PAINEL_IA_ASSESSOR_NOME,
+                    assessorId: gabAutorIA(),
+                    assessorNome: gabNomeAutorIA(),
                     numeroProcesso: p.numero,
                     tipoMinuta: tipo,
                     categorias: catsFinal,
-                    observacoes: ('Minuta elaborada pelo Claude (IA) no Painel do Gabinete e aprovada pelo juiz para revisão. ' + (arquivo ? `Arquivo: ${arquivo}` : '')).trim().slice(0, 500),
+                    observacoes: ((currentUser.isJuiz ? 'Minuta elaborada pelo Claude (IA) no Painel do Gabinete e aprovada pelo juiz para revisão. ' : 'Minuta elaborada com o Claude na esteira do assessor e enviada ao juiz para revisão. ') + (arquivo ? `Arquivo: ${arquivo}` : '')).trim().slice(0, 500),
                     substituicao: false,
                     status: 'pendente',
                     data: hojeLocal(),
@@ -11037,9 +11050,9 @@
                 if (criou) {
                     efeitosGabinete[chave] = marcaEfeitos();
                     await database.ref(`efeitosGabinete/${chave}`).set(efeitosGabinete[chave]);
-                    try { await sincronizarAbasPorMinuta({ numeroProcesso: p.numero, tipoMinuta: tipo, assessorNome: PAINEL_IA_ASSESSOR_NOME }, chave); } catch (e) { log('sincronizar falhou', e); }
+                    try { await sincronizarAbasPorMinuta({ numeroProcesso: p.numero, tipoMinuta: tipo, assessorNome: gabNomeAutorIA() }, chave); } catch (e) { log('sincronizar falhou', e); }
                     if (pedidoBalcaoId && pedidosBalcao[pedidoBalcaoId]?.status === 'pendente') {
-                        await database.ref(`pedidosBalcao/${pedidoBalcaoId}`).update({ status: 'minutado', dataMinutado: hojeLocal(), minutadoPor: PAINEL_IA_ASSESSOR_NOME, minutadoEm: getDataHoraBrasilia().getTime() });
+                        await database.ref(`pedidosBalcao/${pedidoBalcaoId}`).update({ status: 'minutado', dataMinutado: hojeLocal(), minutadoPor: gabNomeAutorIA(), minutadoEm: getDataHoraBrasilia().getTime() });
                     }
                 }
             }
@@ -11189,7 +11202,7 @@
             gabLeLote();
         }
         async function gabSalvarLote() {
-            if (!currentUser?.isJuiz || !database || !gab.lote) return;
+            if (!gabTemEsteira() || !database || !gab.lote) return;
             const validos = gab.loteItens.filter(i => !i.problema);
             if (!validos.length) return;
             if (!iniciarGravacao('gab-lote')) return;
@@ -11214,7 +11227,7 @@
                         } else {
                             const dados = { ...p, origem: { tipo: 'lote', pedidoBalcaoId: '' }, exemplo: false, criadoEm: agora, atualizadoEm: agora, execStatus: '' };
                             if (l.executar) Object.assign(dados, pedido);
-                            await database.ref('gabinete/processos').push().set(dados);
+                            await database.ref(`${gabBase()}/processos`).push().set(dados);
                         }
                         ok++;
                     } catch (e) { ultimoErro = e; break; }
@@ -12226,7 +12239,7 @@
                 });
 
                 // Esteira do gabinete (aba Gabinete): só a sessão do juiz lê gabinete/
-                if (currentUser?.isJuiz) gabIniciarListeners();
+                if (gabTemEsteira()) gabIniciarListeners();
 
                 // Travas dos efeitos das minutas do gabinete (ver processarMinutasDoGabinete)
                 if (currentUser?.isJuiz) {
