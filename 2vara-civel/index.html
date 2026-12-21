@@ -10270,7 +10270,7 @@
                     ${kpi('col:fila', 'Na fila', col('fila'))}
                     ${kpi('col:execucao', 'Em execução', col('execucao'))}
                     ${kpi('col:minuta', 'Para revisar', prontas)}
-                    ${kpi('col:assinar', 'Falta lançar', col('assinar'), 'text-amber-700')}
+                    ${currentUser.isJuiz ? kpi('col:assinar', 'Falta lançar', col('assinar'), 'text-amber-700') : ''}
                     ${kpi('f:meta', 'Meta 2 na esteira', ativos.filter(p => p.meta2).length)}
                     ${kpi('f:atraso', 'Atrasados', ativos.filter(gabEmAtraso).length, 'text-amber-700')}
                     ${kpi('f:erro', 'Com erro', esteira.filter(gabComErro).length, 'text-red-700')}
@@ -10344,7 +10344,7 @@
                 chip('↩ Voltar a elas', f.voltar, n(p => gabVoltar(p) || gabRefeita(p)), "gabChip('voltar')", 'Minutas que você marcou para corrigir ou refazer, e as já refeitas pelo Claude esperando nova revisão'),
                 chip('Atrasados', f.atraso, n(gabEmAtraso), "gabChip('atraso')", `Conclusos há mais de 60 dias ou minutas prontas há mais de ${GAB_DIAS_PARADA} dias sem revisão (parada há X dias)`),
                 chip('Com erro', f.erro, n(gabComErro), "gabChip('erro')"),
-                chip('Falta lançar', f.lancar, n(p => gabColunaDe(p) === 'assinar'), "gabChip('lancar')")
+                ...(currentUser.isJuiz ? [chip('Falta lançar', f.lancar, n(p => gabColunaDe(p) === 'assinar'), "gabChip('lancar')")] : [])
             ];
             if (mats.length > 1 || f.materia) partes.push('<span class="text-gray-300">|</span>', ...mats.map(m => chip(escapeHtml(GAB_MATERIAS_CURTO[m] || m), f.materia === m, n(p => p.materia === m), `gabChipMateria('${escapeAttr(m)}')`)));
             if (f.col) partes.push(`<button onclick="gab.f.col=''; gabRenderCorpo()" class="px-2.5 py-1 rounded-full text-xs bg-gray-700 text-white">Etapa: ${escapeHtml(GAB_COLUNAS.find(c => c.id === f.col)?.nome || f.col)} ×</button>`);
@@ -10407,7 +10407,7 @@
             </div>`;
         }
         function gabBoardHTML(lista) {
-            return `<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">${GAB_COLUNAS.map(c => {
+            return `<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">${GAB_COLUNAS.filter(c => currentUser.isJuiz || c.id !== 'assinar').map(c => {
                 const itens = lista.filter(p => gabColunaDe(p) === c.id).sort(gabOrdemPadrao);
                 const lim = gab.mais[c.id] ? itens.length : GAB_POR_COLUNA;
                 return `<section class="bg-gray-50 border border-gray-200 rounded-lg p-2 min-w-0" aria-label="${escapeHtml(c.nome)}" data-gab-col="${c.id}">
@@ -10698,7 +10698,7 @@
                 <div>${rotulo('Tipo de ato', 'gab-f-especie')}<select id="gab-f-especie" class="${entrada}" onchange="gabCampo('especie', this.value)">${Object.entries(GAB_ESPECIES).map(([k, v]) => `<option value="${k}" ${f.especie === k ? 'selected' : ''}>${escapeHtml(v.rotulo)}</option>`).join('')}</select></div>
                 ${marca('meta2', 'Processo da Meta 2 do CNJ')}
                 <div><span class="block text-sm font-medium text-gray-700 mb-1">Etapa</span>${seg('etapa', GAB_ETAPAS.filter(x => currentUser.isJuiz || x.id !== 'assinada').map(x => [x.id, x.nome]))}
-                    <p class="text-xs text-gray-500 mt-1">Mudar para “Assinada” lança a minuta no sistema, como “Assinar e lançar” (o tipo do ato vem da aba Sistema).</p></div>
+                    <p class="${currentUser.isJuiz ? '' : 'hidden '}text-xs text-gray-500 mt-1">Mudar para “Assinada” lança a minuta no sistema, como “Assinar e lançar” (o tipo do ato vem da aba Sistema).</p></div>
                 ${gabBlocoVoltar(novo)}
                 <div class="flex flex-wrap gap-4">
                     <div><span class="block text-sm font-medium text-gray-700 mb-1">Modo</span>${seg('modo', [['minuta', 'Minuta'], ['chat', 'Chat']])}</div>
@@ -10836,7 +10836,8 @@
                     ${!lancada && !no && ['', 'aprovada'].includes(st) ? `<button onclick="gabAprovarParaRevisao()" data-gravacao="gab-lancar" class="px-3 py-1.5 rounded-md text-sm border border-purple-600 text-purple-800 hover:bg-purple-50">${currentUser.isJuiz ? 'Aprovar para revisão' : 'Enviar ao juiz para revisão'}</button>` : ''}
                     ${(st === 'lancar' || st === 'aprovada') && !no ? `<button onclick="gabDesfazer()" data-gravacao="gab-desfazer" class="px-3 py-1.5 rounded-md text-sm border border-gray-300 text-gray-700 hover:bg-gray-100">${st === 'lancar' ? 'Desfazer assinatura' : 'Desfazer aprovação'}</button>` : ''}
                 </div>
-                <p class="text-xs text-gray-500">“Assinar e lançar” registra a minuta em seu nome, já assinada (chave <span class="font-mono">painel-${escapeHtml(p.id)}</span>), com os mesmos efeitos do Registrar Minuta. “Aprovar para revisão” registra como minuta do Claude (IA), pendente (chave <span class="font-mono">painel-ia-${escapeHtml(p.id)}</span>). Registro existente nunca é sobrescrito.</p>`;
+                ${!currentUser.isJuiz ? `<p class="text-xs text-gray-500">“Enviar ao juiz para revisão” registra a minuta no sistema em seu nome, pendente (chave <span class="font-mono">painel-ia-${escapeHtml(p.id)}</span>); ela conta na sua produtividade e vai para a revisão do juiz, que assina. Registro existente nunca é sobrescrito.</p>` : ''}
+                <p class="${currentUser.isJuiz ? '' : 'hidden '}text-xs text-gray-500">“Assinar e lançar” registra a minuta em seu nome, já assinada (chave <span class="font-mono">painel-${escapeHtml(p.id)}</span>), com os mesmos efeitos do Registrar Minuta. “Aprovar para revisão” registra como minuta do Claude (IA), pendente (chave <span class="font-mono">painel-ia-${escapeHtml(p.id)}</span>). Registro existente nunca é sobrescrito.</p>`;
         }
         function gabProdCat(k, marcado) {
             if (!gab.prodForm) return;
@@ -11060,7 +11061,7 @@
             await gabRef(id).update({ atualizadoEm: agora, 'prod/status': existente ? (existente.m.status === 'assinada' ? 'lancada' : existente.m.status === 'correcao' ? 'correcao' : 'enviada') : 'enviada',
                 'prod/tipo': tipo, 'prod/categorias': cats, 'prod/solicitadoEm': agora, 'prod/enviadaEm': agora,
                 'prod/minutaId': existente ? existente.id : chave, 'prod/erro': '' });
-            return { ok: true, texto: existente ? 'já estava no sistema; nada foi sobrescrito' : criou ? 'registrada como minuta do Claude (IA), pendente da sua revisão' : 'já estava no sistema (gravada por outra sessão); nada foi sobrescrito' };
+            return { ok: true, texto: existente ? 'já estava no sistema; nada foi sobrescrito' : criou ? (currentUser.isJuiz ? 'registrada como minuta do Claude (IA), pendente da sua revisão' : 'enviada ao juiz: registrada em seu nome, pendente da revisão dele') : 'já estava no sistema (gravada por outra sessão); nada foi sobrescrito' };
         }
         async function gabAprovarParaRevisao() {
             const id = gab.aberto, pf = gab.prodForm;
@@ -11069,7 +11070,7 @@
             if (!iniciarGravacao('gab-lancar')) return;
             try {
                 const r = await gabAprovar(id, pf.tipo, [...pf.categorias]);
-                showNotification(r.ok ? `Aprovada para revisão: ${r.texto}.` : r.aguardando ? `Não registrada: ${r.texto.replace(/^não registrada · /, '')}. Confira e, se for outro ato, use “Registrar mesmo assim”.` : `Não registrada: ${r.texto}.`, r.ok ? 'success' : 'warning');
+                showNotification(r.ok ? `${currentUser.isJuiz ? 'Aprovada para revisão' : 'Enviada ao juiz'}: ${r.texto}.` : r.aguardando ? `Não registrada: ${r.texto.replace(/^não registrada · /, '')}. Confira e, se for outro ato, use “Registrar mesmo assim”.` : `Não registrada: ${r.texto}.`, r.ok ? 'success' : 'warning');
                 gab.prodForm = null;
                 gabRenderGaveta();
             } catch (e) {
