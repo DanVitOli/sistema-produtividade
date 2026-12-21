@@ -9680,6 +9680,20 @@
                 .transaction(v => (v && (v.status === 'pendente' || v.status === 'disparado')) ? undefined : novo);
             return !!r.committed;
         }
+        async function gabRetomarExecutor() {
+            if (!gabTemEsteira() || currentUser.isJuiz || !database) return;
+            if (!window.confirm('Retomar o executor?\n\nUse só se ele parou (por exemplo, a conta do Claude atingiu o limite) e você já entrou com a outra conta. Se ele ainda estiver trabalhando, duas rodadas vão disputar os mesmos processos.')) return;
+            if (!iniciarGravacao('gab-gatilho')) return;
+            try {
+                const novo = { status: 'pendente', modo: 'completo', retomar: true, pedidoEm: new Date().toISOString(), pedidoPor: currentUser.nome };
+                const r = await database.ref(`${gabBase()}/sistema/gatilho`).transaction(v => (v && v.status === 'pendente') ? undefined : novo);
+                showNotification(r.committed ? 'Retomada pedida: o executor recomeça em até 5 minutos.' : 'Já há um pedido ao executor pendente.', r.committed ? 'success' : 'info');
+            } catch (e) {
+                avisarFalhaGravacao(e, 'Não foi possível retomar o executor');
+            } finally {
+                encerrarGravacao('gab-gatilho');
+            }
+        }
         async function gabAtivarExecutor() {
             if (!gabTemEsteira() || !database) return;
             if (!iniciarGravacao('gab-gatilho')) return;
@@ -10220,6 +10234,14 @@
             if (emLogin && !pendente) {
                 faixas.push(faixa('warn', `A sessão do e-SAJ venceu${ex.loginEm ? ' ' + escapeHtml(gabHaQuanto(ex.loginEm)) : ''}.`,
                     `${gabPlural(emLogin, 'processo voltou', 'processos voltaram')} para a fila sem baixar. Entre no e-SAJ com o certificado na aba do Chrome do Claude e aperte <strong>Ativar o executor</strong>: ele retoma de onde parou.`, btnFiltro('col:fila', 'Ver a fila')));
+            }
+            // 20/12/2026 (esteira do assessor): revezamento de contas do Claude. Se a conta atinge o limite, a rodada morre
+            // com o gatilho "disparado" e a trava ocupada; "Retomar" (só o assessor) pede nova rodada que toma a trava e
+            // devolve à fila os processos que ficaram "executando".
+            if (!currentUser.isJuiz && !pendente && (disparado || travado || rodando.length || ex.limiteEm)) {
+                const btnRetomar = `<button onclick="gabRetomarExecutor()" class="text-xs bg-white border border-gray-300 rounded px-2 py-1 hover:bg-gray-100 whitespace-nowrap">Retomar</button>`;
+                faixas.push(faixa(ex.limiteEm ? 'warn' : 'info', ex.limiteEm ? `A conta do Claude atingiu o limite de uso ${escapeHtml(gabHaQuanto(ex.limiteEm))}.` : 'O executor parou no meio?',
+                    'Se a conta do Claude atingiu o limite, entre com a outra conta no Claude do seu computador e aperte <strong>Retomar</strong>: os processos que ficaram em execução voltam para a fila e são refeitos.', btnRetomar));
             }
             const reExpirado = /sess[aã]o[^.]{0,40}(expir|encerr)|expirad[ao]|fa[cç]a (o )?login|login[^.]{0,30}e-?saj/i;
             const expirados = docs.filter(p => ['esaj-expirado', 'sessao-expirada'].includes(p.exec?.aviso) || (p.execStatus === 'erro' && reExpirado.test(String(p.exec?.erro || ''))));
