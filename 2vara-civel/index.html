@@ -11268,24 +11268,47 @@
             if (e.key === 'Escape' && gab.aberto) gabFechar();
         });
 
-        // ==================== PLANO DE TRABALHO DA CORREGEDORIA (01/12/2026) ====================
-        // Acompanhamento do plano apresentado à CGJ (representação por excesso de prazo, autos 0000382-31.2026):
+        // ==================== PLANO DE TRABALHO DA CORREGEDORIA (21/12/2026) ====================
+        // Acompanhamento do plano apresentado à CGJ (representação por excesso de prazo, autos 0000443-86.2026),
+        // que propõe substituir o de 01/12/2026 (autos 0000382-31.2026), guardado em PLANO_ANTERIOR:
         // cronograma das providências, indicadores do painel de estatística do TJAL (lançados pelo juiz)
         // e listas nominais. As listas usam a carga da Corregedoria do painel 180/120/100 e a Meta 2; os
         // processos do Gabinete saem sozinhos quando a minuta é assinada, os do Cartório são marcados aqui
         // (a chefia de secretaria não tem acesso ao sistema). Dados em planoCgj/ no Firebase.
 
         const PLANO_BASE = {
-            referencia: 'relatório da DIC (ID 8866797), base do plano de 01/12/2026',
-            paralisados120: 104, gabinete120: 80, cartorio120: 21, semLocal120: 2, faixa90: 186,
-            meta1Pct: 74.26, meta1Falta: 332, meta2Pct: 91.97, meta2Falta: 16, meta10Pct: 111.11,
-            casosNovos: 1586, baixas: 1240, iadPct: 78.18, iadFalta: 346
+            referencia: 'relatório da DIC de 09/12/2026 (ID 8957993) e painel gerencial de 17/12/2026',
+            paralisados120: 46, gabinete120: 30, cartorio120: 16, faixa90: 191,   // 237 com 90 dias ou mais, dos quais 46 com 120 ou mais
+            meta1Pct: 73.11, meta1Falta: 370, meta2Pct: 92.99, meta2Falta: 14, iadPct: 76.37, iadFalta: 398,
+            conclusos: 883, julgadosAcervo: 338, suspensos: 300, audienciasPend: 147, dezAnos: 6, casosNovosMedia: 153
         };
-        const PLANO_INICIO = '2026-12-01';
-        const PLANO_META2_INTERNA = 20;          // julgamentos da Meta 2 até 18/12/2026
-        const PLANO_META2_PRAZO = '2026-12-18';
+        const PLANO_INICIO = '2026-12-21';
         const PLANO_BAIXAS_MES = 160;            // a partir de jan/2027
+        const PLANO_CONCLUSOS_METAS = [{ ate: '2027-02-28', alvo: 750 }, { ate: '2027-04-30', alvo: 600 }, { ate: '2027-06-30', alvo: 450 }];
+        // ids n01... são deste plano; a varredura mantém o p10, para continuar o registro já iniciado
         const PLANO_PROVIDENCIAS = [
+            { id: 'n01', eixo: 'Eixos 1 e 6', titulo: 'Triagem dos 338 julgados e das 147 audiências pendentes', resp: 'Cartório', prazo: '2027-01-22', ind: ['julgadosAcervo', 'audienciasPend'] },
+            { id: 'n02', eixo: 'Eixos 2 e 4', titulo: 'Fichas da Meta 2 e revisão dos conclusos com tutela pendente', resp: 'Gabinete', prazo: '2027-01-22' },
+            { id: 'n03', eixo: 'Eixo 3', titulo: 'Relação nominal dos processos com sentença anulada', resp: 'Gabinete e Cartório', prazo: '2027-01-29', ind: ['devolvidos'] },
+            { id: 'n15', eixo: 'Eixo 2', titulo: 'Nenhum processo acima de 120 dias sem movimentação na unidade', resp: 'Toda a unidade', prazo: '2027-01-31', auto: 'zerar' },
+            { id: 'n04', eixo: 'Eixo 2', titulo: 'Decisão de todas as tutelas pendentes localizadas', resp: 'Magistrado', prazo: '2027-02-05' },
+            { id: 'n05', eixo: 'Acompanhamento', titulo: 'Primeiro relatório de acompanhamento à CGJ', resp: 'Magistrado', prazo: '2027-02-06' },
+            { id: 'n06', eixo: 'Eixo 1', titulo: 'Auditoria da fase de cumprimento de sentença', resp: 'Cartório', prazo: '2027-02-12' },
+            { id: 'n07', eixo: 'Eixos 1 e 4', titulo: 'Saneamento dos inventários e revisão dos 300 suspensos', resp: 'Magistrado e Cartório', prazo: '2027-02-26', ind: ['suspensos'] },
+            { id: 'n08', eixo: 'Eixos 1 e 2', titulo: 'Baixa dos julgados aptos; conclusos em até 750', resp: 'Toda a unidade', prazo: '2027-02-28', ind: ['julgadosAcervo', 'conclusos'] },
+            { id: 'n09', eixo: 'Eixos 4 e 6', titulo: 'Pauta concentrada de inventários e audiências redesignadas', resp: 'Magistrado e CEJUSC', prazo: '2027-03-31', ind: ['audienciasPend'] },
+            { id: 'n10', eixo: 'Eixo 5', titulo: 'Sentenças nos inventários de 2012 e 2015', resp: 'Magistrado', prazo: '2027-03-31', ind: ['dezAnos'] },
+            { id: 'n11', eixo: 'Eixos 2, 3 e 5', titulo: 'Julgamento dos devolvidos maduros e das desapropriações; conclusos em até 600', resp: 'Magistrado', prazo: '2027-04-30', ind: ['devolvidos', 'conclusos'] },
+            { id: 'n12', eixo: 'Eixo 2', titulo: 'Conclusos em até 450', resp: 'Toda a unidade', prazo: '2027-06-30', ind: ['conclusos'], alvo: { k: 'conclusos', max: 450 } },
+            { id: 'n13', eixo: 'Eixo 5', titulo: 'Sentença no inventário de 2016', resp: 'Magistrado', prazo: '2027-08-31', ind: ['dezAnos'] },
+            { id: 'n14', eixo: 'Eixo 2', titulo: 'Levantamento dos processos parados no Cartório', resp: 'Cartório', prazoTxt: 'retorno do sistema', aguarda: 'Aguarda o sistema' },
+            { id: 'n16', eixo: 'Eixos 1 e 3', titulo: 'Ao menos 160 baixas e julgamentos acima dos casos novos', resp: 'Toda a unidade', continuo: true, inicio: '2027-01-01', auto: 'mensal' },
+            { id: 'p10', eixo: 'Eixo 2', titulo: 'Varredura quinzenal das filas de 60 e 90 dias (impulso aos 75 dias)', resp: 'Gabinete e Cartório', continuo: true, auto: 'varredura', registro: 'Registrar varredura de hoje' },
+            { id: 'n17', eixo: 'Acompanhamento', titulo: 'Relatórios seguintes à CGJ, a cada 60 dias', resp: 'Magistrado', continuo: true, inicio: '2027-02-07', auto: 'relatorio', registro: 'Registrar relatório enviado hoje' }
+        ];
+        // plano de 01/12/2026: só para consulta (as marcações continuam em planoCgj/providencias/p01 a p11)
+        const PLANO_ANTERIOR_INICIO = '2026-12-01';
+        const PLANO_ANTERIOR = [
             { id: 'p01', titulo: 'Identificação nominal dos processos da Meta 2', resp: 'Gabinete', prazo: '2026-12-04' },
             { id: 'p02', titulo: 'Triagem dos 104 paralisados e dos 186 da faixa de 90 dias', resp: 'Gabinete e Cartório', prazo: '2026-12-07' },
             { id: 'p03', titulo: 'Regularização dos 2 processos sem localização', resp: 'Cartório', prazo: '2026-12-07', auto: 'semLocal' },
@@ -11295,18 +11318,23 @@
             { id: 'p07', titulo: 'Mutirão de sentenças (Meta 1)', resp: 'Magistrado e assessoria', inicio: '2026-12-01', prazo: '2026-12-31', auto: 'meta1' },
             { id: 'p08', titulo: 'Zerar os processos paralisados há mais de 120 dias', resp: 'Toda a unidade', prazo: '2027-01-31', auto: 'zerar' },
             { id: 'p09', titulo: 'Força-tarefa de baixa definitiva', resp: 'Cartório', inicio: '2026-12-01', prazo: '2027-02-28', auto: 'baixas' },
-            { id: 'p10', titulo: 'Varredura quinzenal das filas de 60 e 90 dias', resp: 'Gabinete e Cartório', continuo: true, auto: 'varredura' },
             { id: 'p11', titulo: 'Julgamentos acima da distribuição e 160 baixas mensais', resp: 'Toda a unidade', continuo: true, inicio: '2027-01-01', auto: 'mensal' }
         ];
         const PLANO_CAMPOS = [
-            { k: 'paralisados120', r: 'Paralisados > 120 dias', base: 'paralisados120', menor: true },
+            { k: 'conclusos', r: 'Conclusos', base: 'conclusos', menor: true },
+            { k: 'paralisados120', r: 'Paralisados ≥ 120 dias', base: 'paralisados120', menor: true },
             { k: 'faixa90', r: 'Faixa de 90 dias', base: 'faixa90', menor: true },
+            { k: 'iadPct', r: 'IAD (%)', base: 'iadPct', dec: true },
+            { k: 'julgadosAcervo', r: 'Julgados ainda no acervo', base: 'julgadosAcervo', menor: true },
+            { k: 'suspensos', r: 'Suspensos', base: 'suspensos', menor: true },
+            { k: 'audienciasPend', r: 'Audiências pendentes', base: 'audienciasPend', menor: true },
+            { k: 'devolvidos', r: 'Devolvidos pelo Tribunal (saldo)' },
+            { k: 'dezAnos', r: 'Com mais de 10 anos', base: 'dezAnos', menor: true },
             { k: 'meta1Pct', r: 'Meta 1 (%)', base: 'meta1Pct', dec: true },
             { k: 'meta1Falta', r: 'Meta 1 — julgamentos que faltam', base: 'meta1Falta', menor: true },
             { k: 'meta2Pct', r: 'Meta 2 (%)', base: 'meta2Pct', dec: true },
             { k: 'meta2Falta', r: 'Meta 2 — julgamentos que faltam', base: 'meta2Falta', menor: true },
-            { k: 'meta10Pct', r: 'Meta 10 (%)', base: 'meta10Pct', dec: true },
-            { k: 'iadPct', r: 'IAD (%)', base: 'iadPct', dec: true },
+            { k: 'meta10Pct', r: 'Meta 10 (%)', dec: true },
             { k: 'casosNovosMes', r: 'Casos novos no mês' },
             { k: 'baixasMes', r: 'Baixas no mês' }
         ];
@@ -11352,6 +11380,7 @@
             // Meta 2: sentenças assinadas desde o início do plano nos processos da Meta 2
             const m2 = getStatusMeta2P();
             const m2Plano = m2.filter(i => i.status === 'cumprido' && (i.minutaRef?.data || '') >= PLANO_INICIO).length;
+            const m2Anterior = m2.filter(i => i.status === 'cumprido' && (i.minutaRef?.data || '') >= PLANO_ANTERIOR_INICIO).length;
             const m2Minutados = m2.filter(i => i.status === 'minutado').length;
             const m2Res = getResumoMeta2P(m2);
             // Meta 1 (mutirão): sentenças assinadas no mês corrente e desde o início do plano
@@ -11359,7 +11388,10 @@
             const sentencas = planoMinutasAssinadas(m => m.tipoMinuta === 'Sentença');
             const sentMes = sentencas.filter(m => (m.data || '').startsWith(mes)).length;
             const sentPlano = sentencas.filter(m => (m.data || '') >= PLANO_INICIO).length;
-            return { itens, par, gab: grupo('gabinete'), cart: grupo('cartorio'), sem: grupo('semLocal'), risco, impulsionar,
+            const sentAnterior = sentencas.filter(m => (m.data || '') >= PLANO_ANTERIOR_INICIO).length;
+            // estimativa pela planilha do e-SAJ (aba Acervo da unidade), já sem os assinados depois dela
+            const conclusosSistema = unidadeCarregado ? unidadeResumo([...unidadeMapa.values()], unidadeMinutasPorChave()).conclusos : null;
+            return { m2Anterior, sentAnterior, conclusosSistema, itens, par, gab: grupo('gabinete'), cart: grupo('cartorio'), sem: grupo('semLocal'), risco, impulsionar,
                 pendentes120: par.filter(i => !i.resolvido).length, m2Plano, m2Minutados, m2Res, sentMes, sentPlano };
         }
 
@@ -11381,15 +11413,32 @@
             return l.length ? l[l.length - 1] : null;
         }
 
+        // último número lançado do indicador ou, sem lançamento, a linha de base do plano
+        function planoAtual(campo) {
+            const l = planoUltimoValor(campo);
+            if (l) return { valor: Number(l[campo]), data: l.data, lancado: true };
+            return { valor: PLANO_BASE[campo], lancado: false };
+        }
+
+        function planoIndicadorTxt(campo) {
+            const c = PLANO_CAMPOS.find(x => x.k === campo); const a = planoAtual(campo);
+            if (a.valor === undefined) return `${c.r}: sem lançamento`;
+            return `${c.r}: ${planoNum(a.valor, c.dec)} ${a.lancado ? `em ${planoFmtData(a.data)}` : '(linha de base)'}`;
+        }
+
         // ---------- situação automática de cada providência ----------
         function planoProgresso(p, r) {
             const v = planoCgj.providencias?.[p.id] || {};
+            if (p.ind) {
+                const a = p.alvo ? planoAtual(p.alvo.k) : null;
+                return { txt: p.ind.map(planoIndicadorTxt).join(' · '), feito: !!(a && a.lancado && a.valor <= p.alvo.max) };
+            }
             switch (p.auto) {
                 case 'semLocal': return { txt: `${r.sem.resolvidos}/${r.sem.total} regularizados`, feito: r.sem.total > 0 && r.sem.resolvidos >= r.sem.total };
                 case 'cartorio': return { txt: `${r.cart.resolvidos}/${r.cart.total} cumpridos`, feito: r.cart.total > 0 && r.cart.resolvidos >= r.cart.total };
                 case 'gabinete': return { txt: `${r.gab.resolvidos}/${r.gab.total} assinados · ${r.gab.minutados} minutados`, feito: r.gab.total > 0 && r.gab.resolvidos >= r.gab.total };
-                case 'meta2': return { txt: `${r.m2Plano}/${PLANO_META2_INTERNA} sentenças assinadas desde 01/12 · ${r.m2Minutados} minutadas`, feito: r.m2Plano >= PLANO_META2_INTERNA };
-                case 'meta1': return { txt: `${r.sentPlano} sentenças assinadas desde 01/12 (déficit-base ${PLANO_BASE.meta1Falta})`, feito: false };
+                case 'meta2': return { txt: `${r.m2Anterior}/20 sentenças assinadas desde 01/12 · ${r.m2Minutados} minutadas`, feito: r.m2Anterior >= 20 };
+                case 'meta1': return { txt: `${r.sentAnterior} sentenças assinadas desde 01/12 (déficit-base 332)`, feito: false };
                 case 'zerar': return { txt: `${r.pendentes120} de ${r.par.length} ainda pendentes`, feito: r.par.length > 0 && r.pendentes120 === 0 };
                 case 'baixas': { const u = planoUltimoValor('baixasMes'); return { txt: u ? `último lançamento: ${planoNum(u.baixasMes)} baixas em ${u.mesRef || planoFmtData(u.data)}` : 'sem lançamento de baixas', feito: false }; }
                 case 'varredura': {
@@ -11399,6 +11448,13 @@
                     const prox = new Date(ult + 'T12:00:00'); prox.setDate(prox.getDate() + 15);
                     const proxS = prox.toISOString().slice(0, 10);
                     return { txt: `última em ${planoFmtData(ult)} · próxima até ${planoFmtData(proxS)}`, feito: false, venceEm: proxS };
+                }
+                case 'relatorio': {
+                    // conta 60 dias do último relatório registrado; sem registro, do primeiro (06/02/2027)
+                    const ult = Object.keys(v.varreduras || {}).sort().pop();
+                    const prox = new Date((ult || '2027-02-06') + 'T12:00:00'); prox.setDate(prox.getDate() + 60);
+                    const proxS = prox.toISOString().slice(0, 10);
+                    return { txt: `${ult ? `último em ${planoFmtData(ult)} · ` : ''}próximo até ${planoFmtData(proxS)}`, feito: false, venceEm: proxS };
                 }
                 case 'mensal': return { txt: 'ver o quadro mensal', feito: false };
             }
@@ -11411,7 +11467,8 @@
             if (feito) return { cor: 'bg-green-100 text-green-800', rot: 'Concluída' };
             const prazo = p.continuo ? prog.venceEm : p.prazo;
             if (p.inicio && planoHoje() < p.inicio) return { cor: 'bg-gray-100 text-gray-600', rot: `Começa em ${planoFmtData(p.inicio)}` };
-            if (!prazo) return { cor: 'bg-blue-100 text-blue-800', rot: v.status === 'andamento' ? 'Em andamento' : 'Contínua' };
+            if (!prazo && p.aguarda && !v.status) return { cor: 'bg-gray-100 text-gray-600', rot: p.aguarda };
+            if (!prazo) return { cor: 'bg-blue-100 text-blue-800', rot: v.status === 'andamento' ? 'Em andamento' : p.continuo ? 'Contínua' : 'Pendente' };
             const d = planoDiasAte(prazo);
             if (d < 0) return { cor: 'bg-red-100 text-red-800', rot: `Atrasada ${-d} dia(s)` };
             if (d <= 3) return { cor: 'bg-amber-100 text-amber-800', rot: d === 0 ? 'Vence hoje' : `Vence em ${d} dia(s)` };
@@ -11437,32 +11494,49 @@
             view.classList.remove('hidden');
             const r = planoResumo();
             const juiz = !!currentUser?.isJuiz;
-            const dPrazoM2 = planoDiasAte(PLANO_META2_PRAZO);
-            const ultIad = planoUltimoValor('iadPct');
+            const acolhidoEm = planoCgj.substituicao?.acolhidoEm || '';
+            const conc = planoAtual('conclusos'), iad = planoAtual('iadPct');
+            const metaConc = PLANO_CONCLUSOS_METAS.find(m => planoHoje() <= m.ate) || PLANO_CONCLUSOS_METAS[PLANO_CONCLUSOS_METAS.length - 1];
+            const alvoFinal = PLANO_CONCLUSOS_METAS[PLANO_CONCLUSOS_METAS.length - 1].alvo;
+            const cnMes = planoLancamentos().filter(l => l.mesRef === planoHoje().slice(0, 7) && l.casosNovosMes !== undefined).pop();
+            const refCn = cnMes ? cnMes.casosNovosMes : PLANO_BASE.casosNovosMedia;
+            const fonte = (a) => a.lancado ? `lançado em ${planoFmtData(a.data)}` : a.valor === undefined ? 'sem lançamento' : 'linha de base';
+            const cardInd = (campo, titulo, sub, cor) => { const a = planoAtual(campo), b = PLANO_BASE[campo];
+                return planoCard(titulo, planoNum(a.valor), `${fonte(a)}${b !== undefined ? ` · base ${b}` : ''} · ${sub}`, b ? planoBarra(b - a.valor > 0 ? b - a.valor : 0, b, cor) : ''); };
 
             const cards = [
-                planoCard('Paralisados &gt; 120 dias', `${r.pendentes120} <span class="text-sm font-normal text-gray-500">pendentes</span>`,
-                    `base ${PLANO_BASE.paralisados120} · meta: zero até 31/01/2027`, planoBarra(r.par.length - r.pendentes120, r.par.length, 'bg-cyan-600')),
-                planoCard('Gabinete', `${r.gab.resolvidos}/${r.gab.total}`, `assinados até 19/12 · ${r.gab.minutados} minutados`, planoBarra(r.gab.resolvidos, r.gab.total, 'bg-indigo-600')),
-                planoCard('Cartório', `${r.cart.resolvidos}/${r.cart.total}`, 'cumpridos até 18/12 (marcados pelo Gabinete)', planoBarra(r.cart.resolvidos, r.cart.total, 'bg-purple-600')),
-                planoCard('Meta 2 — meta interna', `${r.m2Plano}/${PLANO_META2_INTERNA}`, `sentenças desde 01/12 · ${dPrazoM2 >= 0 ? `faltam ${dPrazoM2} dia(s)` : 'prazo vencido'} · ${r.m2Minutados} minutadas · 15+ anos (até 2011): ${r.m2Res.antigos.julgados}/${r.m2Res.antigos.total}, exige 100%`, planoBarra(r.m2Plano, PLANO_META2_INTERNA, 'bg-amber-500')),
-                planoCard('Meta 1 — mutirão', `${r.sentMes}`, `sentenças assinadas no mês · ${r.sentPlano} desde 01/12 · déficit-base ${PLANO_BASE.meta1Falta}`, planoBarra(r.sentPlano, PLANO_BASE.meta1Falta, 'bg-green-600')),
-                planoCard('IAD', ultIad ? `${planoNum(ultIad.iadPct, true)}%` : `${planoNum(PLANO_BASE.iadPct, true)}%`, ultIad ? `lançado em ${planoFmtData(ultIad.data)} · base ${planoNum(PLANO_BASE.iadPct, true)}% · meta ≥ 100%` : 'linha de base · lance os números do painel', planoBarra(ultIad ? ultIad.iadPct : PLANO_BASE.iadPct, 100, 'bg-rose-500'))
+                planoCard('Conclusos', planoNum(conc.valor), `${fonte(conc)} · base ${PLANO_BASE.conclusos} · próxima meta: até ${metaConc.alvo} em ${planoFmtData(metaConc.ate)}${r.conclusosSistema !== null ? ` · estimativa do sistema (planilha do e-SAJ, sem os já assinados): ${planoNum(r.conclusosSistema)}` : ''}`,
+                    planoBarra(Math.max(0, PLANO_BASE.conclusos - conc.valor), PLANO_BASE.conclusos - alvoFinal, 'bg-indigo-600')),
+                planoCard('Parados há 120 dias ou mais', `${r.pendentes120} <span class="text-sm font-normal text-gray-500">pendentes nas listas do sistema</span>`,
+                    `Gabinete ${r.gab.total - r.gab.resolvidos} · Cartório ${r.cart.total - r.cart.resolvidos} · sem localização ${r.sem.total - r.sem.resolvidos} · base da DIC ${PLANO_BASE.paralisados120} · meta: zero até 31/01/2027`, planoBarra(r.par.length - r.pendentes120, r.par.length, 'bg-cyan-600')),
+                planoCard('IAD', `${planoNum(iad.valor, true)}%`, `${fonte(iad)} · base ${planoNum(PLANO_BASE.iadPct, true)}% (déficit de ${PLANO_BASE.iadFalta}) · meta: 100% ou mais por mês desde jan/2027`, planoBarra(iad.valor, 100, 'bg-rose-500')),
+                planoCard('Sentenças no mês (Meta 1)', `${r.sentMes}`, `assinadas no sistema · referência: superar ${refCn} casos novos ${cnMes ? 'lançados no mês' : '(média mensal da DIC)'}`, planoBarra(r.sentMes, refCn, 'bg-green-600')),
+                planoCard('Meta 2', `${r.m2Res.pendentes + r.m2Res.minutados} <span class="text-sm font-normal text-gray-500">sem sentença na lista do sistema</span>`, `${r.m2Plano} sentenças assinadas desde 21/12 · ${r.m2Minutados} minutadas · base ${planoNum(PLANO_BASE.meta2Pct, true)}% (faltavam ${PLANO_BASE.meta2Falta}) · 15+ anos (até 2011): ${r.m2Res.antigos.julgados}/${r.m2Res.antigos.total}`, planoBarra(r.m2Res.julgadosTotal, r.m2Res.acervo, 'bg-amber-500')),
+                cardInd('julgadosAcervo', 'Julgados ainda no acervo', 'baixar os aptos até 28/02/2027', 'bg-purple-600'),
+                cardInd('suspensos', 'Suspensos', 'revisar todos até 26/02/2027', 'bg-slate-500'),
+                cardInd('audienciasPend', 'Audiências pendentes', 'conferir até 22/01 · redesignadas até 31/03/2027', 'bg-teal-600'),
+                cardInd('devolvidos', 'Devolvidos pelo Tribunal', 'relação nominal até 29/01/2027', 'bg-orange-500')
             ].join('');
+
+            const linhaAnterior = (p) => { const v = planoCgj.providencias?.[p.id] || {}; const prog = planoProgresso(p, r); const s = planoSemaforo(p, prog);
+                return `<tr class="border-t border-gray-100 align-top"><td class="py-1.5 pr-3 text-sm text-gray-700">${escapeHtml(p.titulo)}${prog.txt ? `<div class="text-xs text-gray-500">${escapeHtml(prog.txt)}</div>` : ''}${v.nota ? `<div class="text-xs text-gray-600 italic">📝 ${escapeHtml(v.nota)}</div>` : ''}</td>
+                    <td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(p.resp)}</td><td class="py-1.5 pr-3 text-xs text-gray-600 whitespace-nowrap">${p.prazo ? planoFmtData(p.prazo) : 'contínua'}</td>
+                    <td class="py-1.5"><span class="text-xs px-2 py-1 rounded-full whitespace-nowrap ${s.cor}">${s.rot}</span>${v.feitoEm ? `<div class="text-xs text-gray-400 mt-1">${planoFmtData(v.feitoEm)}</div>` : ''}</td></tr>`; };
+            const linhasAnterior = PLANO_ANTERIOR.map(linhaAnterior).join('');
 
             const linhasCron = PLANO_PROVIDENCIAS.map(p => {
                 const v = planoCgj.providencias?.[p.id] || {};
                 const prog = planoProgresso(p, r);
                 const s = planoSemaforo(p, prog);
-                const prazo = p.continuo ? (p.inicio ? `contínua, desde ${planoFmtData(p.inicio)}` : 'contínua') : (p.inicio ? `${planoFmtData(p.inicio)} a ${planoFmtData(p.prazo)}` : planoFmtData(p.prazo));
-                const acoes = !juiz ? '' : p.auto === 'varredura'
-                    ? `<button onclick="planoRegistrarVarredura()" class="text-xs px-2 py-1 rounded bg-cyan-50 text-cyan-700 hover:bg-cyan-100">Registrar varredura de hoje</button>`
+                const prazo = p.prazoTxt ? p.prazoTxt : p.continuo ? (p.inicio ? `contínua, desde ${planoFmtData(p.inicio)}` : 'contínua') : (p.inicio ? `${planoFmtData(p.inicio)} a ${planoFmtData(p.prazo)}` : planoFmtData(p.prazo));
+                const acoes = !juiz ? '' : p.registro
+                    ? `<button onclick="planoRegistrarVarredura('${p.id}')" class="text-xs px-2 py-1 rounded bg-cyan-50 text-cyan-700 hover:bg-cyan-100">${p.registro}</button>`
                     : `<select onchange="planoMudarStatus('${p.id}', this.value)" class="text-xs border border-gray-300 rounded px-1 py-1">
                         ${[['', 'Situação…'], ['pendente', 'Pendente'], ['andamento', 'Em andamento'], ['feito', 'Concluída']].map(([val, rot]) => `<option value="${val}" ${(v.status || '') === val && val ? 'selected' : ''}>${rot}</option>`).join('')}
                        </select>`;
                 return `<tr class="border-t border-gray-100 align-top">
                     <td class="py-2 pr-3"><div class="font-medium text-gray-800 text-sm">${escapeHtml(p.titulo)}</div>
-                        ${prog.txt ? `<div class="text-xs text-gray-500 mt-0.5">${escapeHtml(prog.txt)}</div>` : ''}
+                        <div class="text-xs text-gray-500 mt-0.5">${escapeHtml([p.eixo, prog.txt].filter(Boolean).join(' · '))}</div>
                         ${v.nota ? `<div class="text-xs text-gray-600 mt-0.5 italic">📝 ${escapeHtml(v.nota)}</div>` : ''}</td>
                     <td class="py-2 pr-3 text-xs text-gray-600 whitespace-nowrap">${escapeHtml(p.resp)}</td>
                     <td class="py-2 pr-3 text-xs text-gray-600 whitespace-nowrap">${prazo}</td>
@@ -11538,13 +11612,15 @@
                     <div class="flex items-center justify-between flex-wrap gap-3">
                         <div>
                             <h2 class="text-xl font-semibold text-gray-800">Plano de Trabalho — Corregedoria</h2>
-                            <p class="text-sm text-gray-600">Autos 0000382-31.2026 · plano de 01/12/2026 · linha de base: ${PLANO_BASE.referencia}</p>
+                            <p class="text-sm text-gray-600">Autos 0000443-86.2026 · plano de 21/12/2026 · linha de base: ${PLANO_BASE.referencia}</p>
+                            ${acolhidoEm ? `<p class="text-xs text-green-700 mt-1">✅ Substituição do plano de 01/12/2026 acolhida pela CGJ em ${planoFmtData(acolhidoEm)}.${juiz ? ' <button onclick="planoRegistrarAcolhimento()" class="underline no-print">corrigir</button>' : ''}</p>`
+                                : `<p class="text-xs text-amber-800 mt-1">⏳ Aguardando a CGJ acolher este plano. Até lá, vale o de 01/12/2026 (autos 0000382-31.2026), no fim do cronograma.${juiz ? ' <button onclick="planoRegistrarAcolhimento()" class="underline no-print">Registrar acolhimento</button>' : ''}</p>`}
                         </div>
                         <button onclick="window.print()" class="no-print text-sm px-3 py-1.5 rounded bg-gray-100 text-gray-700 hover:bg-gray-200">🖨️ Imprimir relatório</button>
                     </div>
                     <div class="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded p-2 mt-3">
                         💡 Julgamentos e processos do Gabinete atualizam sozinhos pelas minutas assinadas. Os processos do Cartório são marcados aqui pelo Gabinete.
-                        Os números do painel de estatística do TJAL (paralisados, metas, casos novos, baixas, IAD) entram pelos lançamentos do juiz.
+                        Os números do painel de estatística do TJAL (conclusos, julgados, suspensos, audiências, metas, casos novos, baixas, IAD) entram pelos lançamentos do juiz.
                         A lista de paralisados é a carga da Corregedoria do painel 180/120/100 (referência ${ACOMP_REFERENCIA}); nova carga atualiza esta aba.
                     </div>
                 </div>
@@ -11554,6 +11630,9 @@
                     <div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="text-xs text-gray-500 uppercase">
                         <th class="pb-2 pr-3">Providência</th><th class="pb-2 pr-3">Responsável</th><th class="pb-2 pr-3">Prazo</th><th class="pb-2 pr-3">Situação</th><th class="pb-2 no-print"></th>
                     </tr></thead><tbody>${linhasCron}</tbody></table></div>
+                    <details class="mt-4"><summary class="cursor-pointer text-sm font-medium text-gray-600">🗂️ Plano anterior, de 01/12/2026 (autos 0000382-31.2026)${acolhidoEm ? ': substituído' : ': em vigor até a decisão da CGJ'}</summary>
+                        <div class="overflow-x-auto mt-2"><table class="w-full text-left"><tbody>${linhasAnterior}</tbody></table></div>
+                        <p class="text-xs text-gray-500 mt-2">A varredura quinzenal, que era a 11ª providência, continua no plano novo com o mesmo registro.</p></details>
                 </div>
                 <div class="bg-white rounded-lg shadow-md p-6 mb-6">
                     <h3 class="text-lg font-semibold text-gray-800 mb-1">Quadro mensal</h3>
@@ -11564,7 +11643,7 @@
                 </div>
                 <div class="bg-white rounded-lg shadow-md p-6 mb-6">
                     <h3 class="text-lg font-semibold text-gray-800 mb-1">Indicadores do painel de estatística</h3>
-                    <p class="text-xs text-gray-500 mb-3">Linha de base: paralisados ${PLANO_BASE.paralisados120} · faixa de 90 dias ${PLANO_BASE.faixa90} · Meta 1 ${planoNum(PLANO_BASE.meta1Pct, true)}% (faltam ${PLANO_BASE.meta1Falta}) · Meta 2 ${planoNum(PLANO_BASE.meta2Pct, true)}% (faltam ${PLANO_BASE.meta2Falta}) · Meta 10 ${planoNum(PLANO_BASE.meta10Pct, true)}% · IAD ${planoNum(PLANO_BASE.iadPct, true)}% (${planoNum(PLANO_BASE.casosNovos)} casos novos; ${planoNum(PLANO_BASE.baixas)} baixas). Abaixo de cada número, a diferença para a base.</p>
+                    <p class="text-xs text-gray-500 mb-3">Linha de base: ${PLANO_CAMPOS.filter(c => c.base).map(c => `${c.r} ${planoNum(PLANO_BASE[c.base], c.dec)}`).join(' · ')}. Abaixo de cada número, a diferença para a base.</p>
                     <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr class="text-gray-500 uppercase">
                         <th class="pb-2 pr-2">Consulta</th>${PLANO_CAMPOS.map(c => `<th class="pb-2 pr-2">${c.r}</th>`).join('')}<th class="pb-2 pr-2">Obs.</th>${juiz ? '<th class="no-print"></th>' : ''}
                     </tr></thead><tbody>${linhasLanc || `<tr><td colspan="${PLANO_CAMPOS.length + 3}" class="py-2 text-gray-500">Nenhum lançamento ainda.</td></tr>`}</tbody></table></div>
@@ -11600,7 +11679,7 @@
             const it = planoCache180.mapa.get(d);
             if (!it || it.status === 'cumprido') return '';
             const dias = diasParadoMeta180(it.ultimaMov);
-            if (dias >= 120) return gabPill('Plano CGJ · +120', 'crit', 'Paralisado há mais de 120 dias (lista da Corregedoria): prazo do plano até 19/12/2026');
+            if (dias >= 120) return gabPill('Plano CGJ · +120', 'crit', 'Paralisado há mais de 120 dias (lista da Corregedoria): meta do plano: nenhum até 31/01/2027');
             if (dias >= 90) return gabPill(`Plano CGJ · ${dias} dias`, 'warn', 'Faixa de 90 dias: entra na faixa de 120 se não for movimentado');
             if (dias >= 75) return gabPill('Plano CGJ · impulsionar', 'warn', 'Chegou a 75 dias sem movimentação: o plano manda impulsionar');
             return '';
@@ -11623,7 +11702,7 @@
                 return `<div class="border-l-4 ${cor} rounded-lg shadow-md p-4 mt-6 cursor-pointer" onclick="showView('planocgj')" title="Abrir a aba Plano CGJ">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="font-semibold text-gray-800">📋 Plano de Trabalho — Corregedoria</div>
-                        <div class="text-xs text-gray-600">Paralisados: <strong>${r.pendentes120}</strong> pendentes · Gabinete ${r.gab.resolvidos}/${r.gab.total} · Cartório ${r.cart.resolvidos}/${r.cart.total} · Meta 2 ${r.m2Plano}/${PLANO_META2_INTERNA} até 18/12</div>
+                        <div class="text-xs text-gray-600">Paralisados: <strong>${r.pendentes120}</strong> pendentes · Gabinete ${r.gab.resolvidos}/${r.gab.total} · Cartório ${r.cart.resolvidos}/${r.cart.total} · Conclusos: <strong>${planoNum(planoAtual('conclusos').valor)}</strong></div>
                     </div>
                     ${alertas.length ? `<ul class="mt-2 text-sm">${alertas.map(a => `<li class="${a.atrasada ? 'text-red-700' : 'text-amber-800'}">• ${escapeHtml(a.titulo)} — ${a.rot}</li>`).join('')}</ul>` : '<div class="text-xs text-gray-500 mt-1">Nenhum prazo vencido ou vencendo nos próximos 3 dias.</div>'}
                 </div>`;
@@ -11633,8 +11712,8 @@
         function planoLinhaMeta2() {
             try {
                 const r = planoResumo();
-                const d = planoDiasAte(PLANO_META2_PRAZO);
-                return `<p class="text-xs text-cyan-800 mt-1 cursor-pointer" onclick="showView('planocgj')">📋 Plano CGJ: ${r.m2Plano}/${PLANO_META2_INTERNA} sentenças da Meta 2 assinadas desde 01/12 · ${d >= 0 ? `${d} dia(s) até 18/12` : 'prazo de 18/12 vencido'}</p>`;
+                const d = planoDiasAte('2027-01-22');
+                return `<p class="text-xs text-cyan-800 mt-1 cursor-pointer" onclick="showView('planocgj')">📋 Plano CGJ: ${r.m2Plano} sentenças da Meta 2 assinadas desde 21/12${d >= 0 ? ` · fichas individuais até 22/01/2027 (${d} dias)` : ''}</p>`;
             } catch (e) { return ''; }
         }
 
@@ -11642,7 +11721,7 @@
             try {
                 const { r, alertas } = planoAlertas();
                 return { pendentes120: r.pendentes120, gabinete: r.gab, cartorio: r.cart, semLocal: r.sem, faixa90: r.risco.length, impulsionar: r.impulsionar.length,
-                    meta2DesdeInicio: r.m2Plano, meta2Interna: PLANO_META2_INTERNA, sentencasDesdeInicio: r.sentPlano,
+                    meta2DesdeInicio: r.m2Plano, conclusos: planoAtual('conclusos').valor, sentencasDesdeInicio: r.sentPlano,
                     alertas: alertas.map(a => `${a.titulo} — ${a.rot}`) };
             } catch (e) { return null; }
         }
@@ -11669,8 +11748,20 @@
             planoGravar('providencias/' + id, { ...atual, nota: nota.trim() || null, atualizadoEm: planoHoje(), por: currentUser.nome }, 'Anotação salva.');
         }
 
-        function planoRegistrarVarredura() {
-            planoGravar('providencias/p10/varreduras/' + planoHoje(), currentUser.nome, 'Varredura de hoje registrada.');
+        function planoRegistrarVarredura(id = 'p10') {
+            planoGravar(`providencias/${id}/varreduras/` + planoHoje(), currentUser.nome, 'Registro de hoje salvo.');
+        }
+
+        function planoRegistrarAcolhimento() {
+            if (!currentUser?.isJuiz) return;
+            const txt = prompt('Data em que a CGJ acolheu a substituição do plano (dd/mm/aaaa). Deixe vazio para voltar a "aguardando":', planoCgj.substituicao?.acolhidoEm ? planoFmtData(planoCgj.substituicao.acolhidoEm) : '');
+            if (txt === null) return;
+            if (!txt.trim()) { planoGravar('substituicao', null, 'Registro retirado.'); return; }
+            const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(txt.trim());
+            const iso = m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+            const dt = iso ? new Date(iso + 'T12:00:00Z') : null;
+            if (!dt || isNaN(dt) || dt.toISOString().slice(0, 10) !== iso) { showNotification('Data inválida. Use dd/mm/aaaa.', 'error'); return; }
+            planoGravar('substituicao', { acolhidoEm: iso, por: currentUser.nome }, 'Acolhimento registrado.');
         }
 
         function planoMarcarCartorio(chave, feito) {
