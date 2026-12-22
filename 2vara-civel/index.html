@@ -8196,11 +8196,12 @@
             return a > d ? a : d;
         }
 
-        // A lista de 2027 herda a situação da de 2026: o processo já julgado lá (na planilha ou por sentença
-        // assinada) sai da conta de 2027, mesmo que o SAJ o traga em andamento. O juiz pode mandar contar
-        // (marca 'contar'), por exemplo se a sentença foi anulada.
-        // Situações só de 2027: 'antes' (julgado antes de 01/01/2027, sai da conta) e 'conferir' (saiu da
-        // lista nova sem sentença assinada no sistema: o juiz diz se foi julgado ou se deixou a meta)
+        // 22/12/2026 (decisão do juiz): o julgado em 2026 conta como julgado na meta de 2027. O acervo de 2027 é a
+        // lista de 2027 somada aos processos da lista de 2026; o que lá foi julgado (na planilha ou por sentença
+        // assinada) vale como julgado aqui, mesmo que o SAJ o traga em andamento. O juiz pode devolver o processo
+        // aos "a julgar" (marca 'contar'), por exemplo se a sentença foi anulada.
+        // Situações só de 2027: 'antes' (retirado da meta pelo juiz) e 'conferir' (saiu da lista sem sentença
+        // assinada no sistema: o juiz diz se foi julgado ou se deixou a meta)
         function getStatusMeta2de27() {
             const { inicio, fim } = META2_ANOS['2027'], posicao = meta2L27.lista?.posicao || '';
             const porChave = new Map();
@@ -8212,7 +8213,9 @@
             });
             const recente = (a, b) => (b.data || '').localeCompare(a.data || '');
             const de26 = new Map(getStatusMeta2P('2026').map(i => [i.chave, i]));
-            return meta2L27.itens.map(p => {
+            const na27 = new Set(meta2L27.itens.map(i => i.chave));
+            const so26 = PROCESSOS_META2.filter(p => !na27.has(p.chave)).map(p => ({ ...p, saiu: '', segredo: false, so26: true }));
+            return [...meta2L27.itens, ...so26].map(p => {
                 const i26 = de26.get(p.chave) || null;
                 const ms = porChave.get(p.chave) || [], marca = meta2L27.marcas[p.chave] || null;
                 const sent = ms.filter(m => m.tipoMinuta === 'Sentença');
@@ -8220,15 +8223,15 @@
                 const noAno = assinadas.find(m => meta2DataSentenca(m) >= inicio && meta2DataSentenca(m) <= fim);
                 const antes = assinadas.filter(m => meta2DataSentenca(m) < inicio && (p.saiu || meta2DataSentenca(m) >= posicao)).pop();
                 const andamento = sent.filter(m => m.status === 'pendente' || m.status === 'correcao').sort(recente)[0];
-                let status = 'pendente', minutaRef = null;
+                let status = 'pendente', minutaRef = null, em2026 = false;
                 if (noAno) { status = 'cumprido'; minutaRef = noAno; }
                 else if (marca?.status === 'julgado') status = 'julgado';
                 else if (marca?.status === 'fora') status = 'antes';
-                else if (marca?.status !== 'contar' && (antes || i26?.status === 'cumprido')) { status = 'antes'; minutaRef = antes || i26.minutaRef; }
-                else if (marca?.status !== 'contar' && i26?.status === 'julgado') status = 'antes';
-                else if (p.saiu) status = 'conferir';
+                else if (marca?.status !== 'contar' && (antes || i26?.status === 'cumprido')) { status = 'julgado'; em2026 = true; minutaRef = antes || i26.minutaRef; }
+                else if (marca?.status !== 'contar' && i26?.status === 'julgado') { status = 'julgado'; em2026 = true; }
+                else if (p.saiu || p.so26) status = 'conferir';
                 else if (andamento) { status = 'minutado'; minutaRef = andamento; }
-                return { ...p, grupo: status === 'julgado' || status === 'antes' ? 'julgado' : 'a_julgar', status, minutaRef, marca, status26: i26?.status || '',
+                return { ...p, grupo: status === 'julgado' || status === 'antes' ? 'julgado' : 'a_julgar', status, minutaRef, marca, em2026, status26: i26?.status || '',
                     outraMinuta: ms.filter(m => m.tipoMinuta !== 'Sentença').sort(recente)[0] || null };
             });
         }
@@ -8616,6 +8619,7 @@
             const resumo = {
                 ano, corte: cfg.corte, anos: cfg.anos,
                 antes: todosItens.length - itens.length,
+                em2026: itens.filter(i => i.em2026).length,
                 conferir: itens.filter(i => i.status === 'conferir').length,
                 acervo: itens.length,
                 julgadosPlanilha: 0,
@@ -8769,7 +8773,7 @@
                             💡 O processo é cumprido quando uma minuta de <strong>SENTENÇA</strong> dele é registrada e
                             <strong>assinada</strong> pelo juiz. O botão "✍️ Sentença minutada" registra a sentença já nas
                             categorias Meta 1 + Meta 2. Despachos/decisões aparecem como informação, mas não cumprem a meta.
-                            ${ano === '2027' ? `<div class="mt-1">📅 Contam as sentenças assinadas de 01/01 a 31/12/2027. O processo julgado antes disso sai da conta. Cumprimentos, execuções, embargos e incidentes ficam fora do índice até a conferência do glossário do CNJ de 2027.${meta2Vigente() === '2026' ? ' Até 31/12/2026, o painel geral e as etiquetas "Meta 2" seguem a lista de 2026.' : ''}</div>`
+                            ${ano === '2027' ? `<div class="mt-1">📅 O acervo soma a lista de 2027 e a de 2026. Contam como julgados os processos julgados em 2026 e os que tiverem sentença assinada de 01/01 a 31/12/2027. Cumprimentos, execuções, embargos e incidentes ficam fora do índice até a conferência do glossário do CNJ de 2027.${meta2Vigente() === '2026' ? ' Até 31/12/2026, o painel geral e as etiquetas "Meta 2" seguem a lista de 2026.' : ''}</div>`
                                 : meta2Lido && !meta2L27.lista && getHojeString() > META2_PERIODO.fim ? '<div class="mt-1 text-amber-800">⚠️ A meta de 2026 terminou em 31/12/2026. Envie a lista de 2027 para o sistema passar a segui-la.</div>' : ''}
                         </div>
                         ${ano === '2027' ? meta2EnvioHTML() : ''}
@@ -8818,7 +8822,7 @@
                     </div>
                     <div class="bg-green-50 border border-green-200 rounded-lg shadow-sm p-4 text-center">
                         <div class="text-3xl font-bold text-green-700">${resumo.julgadosTotal}</div>
-                        <div class="text-sm text-green-700">🟢 Julgados${ano === '2026' ? ` (${resumo.julgadosPlanilha} + ${resumo.cumpridos} novos)` : ''}</div>
+                        <div class="text-sm text-green-700">🟢 Julgados (${ano === '2026' ? `${resumo.julgadosPlanilha} + ${resumo.cumpridos} novos` : `${resumo.em2026} em 2026 + ${resumo.julgadosTotal - resumo.em2026} em 2027`})</div>
                     </div>
                     <div class="bg-yellow-50 border border-yellow-200 rounded-lg shadow-sm p-4 text-center">
                         <div class="text-3xl font-bold text-yellow-700">${resumo.minutados}</div>
@@ -8846,7 +8850,7 @@
                         <div class="absolute top-0 bottom-0 border-l-2 border-purple-700" style="left: ${resumo.alvoPct}%" title="Alvo ${resumo.alvoPct}%"></div>
                     </div>
                     <div class="text-xs text-gray-500 mt-1">A linha roxa marca o alvo de ${resumo.alvoPct}% do acervo (${Math.ceil(META2_ANOS[ano].alvo * resumo.acervo)} processos julgados).</div>
-                    ${resumo.antes ? `<div class="text-xs text-gray-500 mt-1">${resumo.antes} processo(s) fora da conta (aba "Já julgados"): julgados antes de 01/01/2027, inclusive pela lista de 2026, ou retirados pelo juiz.</div>` : ''}
+                    ${resumo.antes ? `<div class="text-xs text-gray-500 mt-1">${resumo.antes} processo(s) retirado(s) da meta pelo juiz (aba "Já julgados").</div>` : ''}
                     ${(() => { const n = todosItens.filter(i => i.grupo === 'a_julgar' && i.status !== 'cumprido' && FAIXA_PARADOS_POR_CHAVE[i.chave]).length;
                         return n > 0 ? `<div class="text-xs text-purple-700 mt-1 font-medium">🔗 ${n} processo(s) a julgar também estão parados há +100 dias — a sentença neles cumpre os dois painéis (use o filtro "Também parados").</div>` : ''; })()}
                 </div>
@@ -8883,7 +8887,7 @@
             listaDiv.innerHTML = `<div class="text-xs text-gray-500 mb-2">${filtrados.length} processo(s) exibido(s)</div>` + filtrados.map(item => {
                 const minutaInfo = item.minutaRef ? `
                     <div class="text-xs ${item.status === 'cumprido' ? 'text-green-700' : 'text-yellow-700'} mt-1">
-                        ${item.status === 'cumprido' || item.status === 'antes' ? '✅ Sentença assinada' : '📝 Sentença minutada'} — ${escapeHtml(item.minutaRef.assessorNome || '')}${item.minutaRef.data ? ' (' + formatarDataBrasilia(item.minutaRef.data) + ')' : ''}
+                        ${item.status === 'cumprido' || item.em2026 ? '✅ Sentença assinada' : '📝 Sentença minutada'} — ${escapeHtml(item.minutaRef.assessorNome || '')}${item.minutaRef.data ? ' (' + formatarDataBrasilia(item.minutaRef.data) + ')' : ''}
                     </div>` : '';
                 const outraInfo = !item.minutaRef && item.outraMinuta ? `
                     <div class="text-xs text-gray-500 mt-1">
@@ -8902,7 +8906,7 @@
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-mono font-semibold text-gray-800">${escapeHtml(item.numero)}</span>
                                     ${item.status === 'pendente' || item.status === 'fora' ? gabBotaoMinutar(item.numero, item.status === 'fora' ? 'meta2fora' : 'meta2') : ''}
-                                    ${badgeStatus[item.status]}
+                                    ${item.em2026 ? '<span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">✔ Julgado em 2026</span>' : badgeStatus[item.status]}
                                     ${item.status !== 'fora' && meta2Antigo(item, ano) ? `<span class="px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-800" title="Distribuído até ${resumo.corte}: a Meta 2 exige o julgamento de 100% destes">${resumo.anos}+ anos · 100%</span>` : ''}
                                     ${item.segredo ? '<span class="px-1.5 py-0.5 rounded text-xs bg-red-50 text-red-700">segredo</span>' : ''}
                                     ${FAIXA_PARADOS_POR_CHAVE[item.chave] ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[FAIXA_PARADOS_POR_CHAVE[item.chave]] || {}).chip || 'bg-gray-100 text-gray-700'}">⏱ Parado ${FAIXA_PARADOS_POR_CHAVE[item.chave]}</span>` : ''}
@@ -8912,9 +8916,9 @@
                                 ${outraInfo}
                                 ${item.grupo === 'a_julgar' ? unidadeInfoHTML(item.chave, '') : ''}
                                 ${item.saiu ? `<div class="text-xs text-gray-500 mt-1">Saiu da lista de ${formatarDataBrasilia(item.saiu)}</div>` : ''}
-                                ${item.status26 ? `<div class="text-xs ${/^(julgado|cumprido)$/.test(item.status26) ? 'text-green-700' : 'text-gray-500'} mt-1">📋 Lista de 2026: ${{ julgado: 'já julgado', cumprido: 'sentença assinada em 2026', minutado: 'sentença aguardando assinatura' }[item.status26] || 'a julgar'}${/^(julgado|cumprido)$/.test(item.status26) && item.status === 'antes' && !item.saiu ? ', mas o e-SAJ ainda o traz em andamento' : ''}</div>` : ''}
-                                ${ano === '2027' && item.status === 'antes' && !item.marca && currentUser?.isJuiz ? `<button onclick="meta2Marcar('${escapeAttr(item.chave)}', 'contar')" title="Por exemplo, se a sentença foi anulada" class="mt-1 bg-gray-200 text-gray-700 px-2 py-1 rounded text-xs hover:bg-gray-300 no-print">Contar em 2027</button>` : ''}
-                                ${item.marca ? `<div class="text-xs text-gray-500 mt-1">${{ julgado: 'Marcado como julgado', contar: 'Mantido na conta de 2027 pelo juiz' }[item.marca.status] || 'Retirado da meta'} em ${formatarDataBrasilia(item.marca.data)} · ${escapeHtml(item.marca.por || '')}${currentUser?.isJuiz ? ` · <button class="underline no-print" onclick="meta2Marcar('${escapeAttr(item.chave)}', '')">desfazer</button>` : ''}</div>` : ''}
+                                ${item.status26 ? `<div class="text-xs ${/^(julgado|cumprido)$/.test(item.status26) ? 'text-green-700' : 'text-gray-500'} mt-1">📋 Lista de 2026: ${{ julgado: 'já julgado', cumprido: 'sentença assinada em 2026', minutado: 'sentença aguardando assinatura' }[item.status26] || 'a julgar'}${/^(julgado|cumprido)$/.test(item.status26) && item.em2026 && !item.saiu && !item.so26 ? ', mas o e-SAJ ainda o traz em andamento' : ''}</div>` : ''}
+                                ${ano === '2027' && item.em2026 && !item.so26 && !item.saiu && !item.marca && currentUser?.isJuiz ? `<button onclick="meta2Marcar('${escapeAttr(item.chave)}', 'contar')" title="Por exemplo, se a sentença foi anulada" class="mt-1 bg-gray-200 text-gray-700 px-2 py-1 rounded text-xs hover:bg-gray-300 no-print">Voltar para “a julgar”</button>` : ''}
+                                ${item.marca ? `<div class="text-xs text-gray-500 mt-1">${{ julgado: 'Marcado como julgado', contar: 'Devolvido aos “a julgar” pelo juiz' }[item.marca.status] || 'Retirado da meta'} em ${formatarDataBrasilia(item.marca.data)} · ${escapeHtml(item.marca.por || '')}${currentUser?.isJuiz ? ` · <button class="underline no-print" onclick="meta2Marcar('${escapeAttr(item.chave)}', '')">desfazer</button>` : ''}</div>` : ''}
                                 ${item.status === 'conferir' && currentUser?.isJuiz ? `<div class="flex gap-1 mt-1 no-print">
                                     <button onclick="meta2Marcar('${escapeAttr(item.chave)}', 'julgado')" class="bg-green-600 text-white px-2 py-1 rounded text-xs hover:bg-green-700">Foi julgado em 2027</button>
                                     <button onclick="meta2Marcar('${escapeAttr(item.chave)}', 'fora')" class="bg-gray-200 text-gray-700 px-2 py-1 rounded text-xs hover:bg-gray-300">Não conta mais</button></div>` : ''}
@@ -11591,7 +11595,7 @@
             const m2 = getStatusMeta2P();
             const m2de26 = getStatusMeta2P('2026');
             // o plano atravessa os dois anos da meta: conta o processo uma vez, em qualquer das listas
-            const m2Plano = new Set([...m2de26, ...(meta2Vigente() === '2027' ? m2 : [])].filter(i => i.status === 'cumprido' && (i.minutaRef?.data || '') >= PLANO_INICIO).map(i => i.chave)).size;
+            const m2Plano = new Set([...m2de26, ...(meta2Vigente() === '2027' ? m2 : [])].filter(i => (i.status === 'cumprido' || i.em2026) && (i.minutaRef?.data || '') >= PLANO_INICIO).map(i => i.chave)).size;
             const m2Anterior = m2de26.filter(i => i.status === 'cumprido' && (i.minutaRef?.data || '') >= PLANO_ANTERIOR_INICIO).length;
             const m2Minutados = m2.filter(i => i.status === 'minutado').length;
             const m2Res = getResumoMeta2P(m2);
