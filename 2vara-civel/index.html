@@ -3326,12 +3326,19 @@
             return (porChave.get(item.chave) || []).some(m => m.status === 'assinada' && (m.data || '') >= (item.data || ''));
         }
 
+        // dias sem movimentação já com a minuta assinada depois da planilha (o ato assinado movimenta o processo)
+        function unidadeDias(item, porChave) {
+            const datas = (porChave.get(item.chave) || []).filter(m => m.status === 'assinada').map(m => m.data || '');
+            const ultima = [item.data || '', ...datas].sort().pop();
+            return item.data ? diasParadoMeta180(ultima) : 0;
+        }
+
         function unidadeResumo(itens, porChave = new Map()) {
             const r = { total: itens.length, conclusos: 0, assinados: 0, tipos: {}, parados100: 0 };
             for (const [, t] of UNIDADE_CONCLUSOS) r.tipos[t] = { total: 0, mais30: 0, assinados: 0 };
             for (const it of itens) {
                 const t = unidadeConclusoTipo(it.mov);
-                const dias = it.data ? diasParadoMeta180(it.data) : 0;
+                const dias = unidadeDias(it, porChave);
                 if (t && it.chave && unidadeAssinadaDepois(it, porChave)) { r.assinados++; r.tipos[t].assinados++; }
                 else if (t) { r.conclusos++; r.tipos[t].total++; if (dias > 30) r.tipos[t].mais30++; }
                 if (dias > 100) r.parados100++;
@@ -3460,7 +3467,7 @@
             if (nConc) nConc.textContent = r.conclusos;
             const busca = normalizarNumeroCNJ(unidadeUI.busca);
             const [fMin, fMax] = unidadeUI.faixa ? unidadeUI.faixa.split('-').map(Number) : [null, null];
-            const lista = [...unidadeMapa.values()].map(i => ({ ...i, dias: i.data ? diasParadoMeta180(i.data) : 0, tipo: unidadeConclusoTipo(i.mov) }))
+            const lista = [...unidadeMapa.values()].map(i => ({ ...i, dias: unidadeDias(i, porChave), tipo: unidadeConclusoTipo(i.mov) }))
                 .filter(i => {
                     if (unidadeUI.aba === 'conclusos') {
                         if (!i.tipo) return false;
@@ -3479,9 +3486,10 @@
                 <div class="text-xs text-gray-500 mb-2">${lista.length} processo(s), do mais antigo para o mais recente${lista.length > mostrar.length ? ` · mostrando ${mostrar.length}` : ''}</div>
                 ${mostrar.map(i => {
                     const depois = (porChave.get(i.chave) || []).filter(m => (m.data || '') >= i.data).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
-                    const m = depois.find(x => x.status === 'assinada') || depois[0];
+                    const pronta = gabMinutasProntas().get(i.chave);
+                    const m = depois.find(x => x.status === 'assinada') || depois[0] || (pronta && pronta.data >= i.data ? pronta : null);
                     const minutaInfo = m ? `<div class="text-xs ${m.status === 'assinada' ? 'text-green-700' : 'text-yellow-700'} mt-1">${m.status === 'assinada' ? '✅ Assinada' : '📝 Minutada'} no sistema — ${escapeHtml(m.assessorNome || '')} (${escapeHtml(m.tipoMinuta || '')}${m.data ? ', ' + formatarDataBrasilia(m.data) : ''})</div>` : '';
-                    const faixa = FAIXA_PARADOS_POR_CHAVE[i.chave];
+                    const faixa = faixaParado(i.chave);
                     return `
                     <div class="border ${m?.status === 'assinada' ? 'border-green-200 bg-green-50' : m ? 'border-yellow-200 bg-yellow-50' : 'border-gray-200'} rounded-lg p-3 mb-2">
                         <div class="flex items-start justify-between flex-wrap gap-2">
@@ -3490,8 +3498,8 @@
                                     <span class="font-mono font-semibold text-gray-800">${escapeHtml(i.numero)}</span>
                                     ${i.tipo && !m ? gabBotaoMinutar(i.numero, 'acervo') : ''}
                                     ${i.tipo ? `<span class="px-2 py-1 rounded text-xs bg-cyan-100 text-cyan-800">Concluso · ${i.tipo}</span>` : ''}
-                                    ${CHAVES_META2_A_JULGAR.has(i.chave) ? '<span class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-800 font-medium">⚖️ Meta 2</span>' : ''}
-                                    ${faixa ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[faixa] || {}).chip || 'bg-gray-100 text-gray-700'}" title="Na lista de parados da Corregedoria">${faixa}</span>` : ''}
+                                    ${meta2SemJulgamento(i.chave) ? '<span class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-800 font-medium">⚖️ Meta 2</span>' : ''}
+                                    ${faixa ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[faixa] || {}).chip || 'bg-gray-100 text-gray-700'}" title="Na lista de parados da Corregedoria${paradoMinutado(i.chave) ? ' · minuta aguardando assinatura' : ''}">${faixa}</span>` : ''}
                                     ${i.local ? `<span class="px-2 py-1 rounded text-xs bg-orange-100 text-orange-800">${escapeHtml(i.local)}</span>` : ''}
                                 </div>
                                 <div class="text-sm text-gray-600 mt-1">${escapeHtml(i.classe)}</div>
@@ -7563,7 +7571,54 @@
             return !ultimaMov || (m.data || '') >= ultimaMov;
         }
 
+        // ==================== SITUAÇÃO ÚNICA DO PROCESSO ENTRE AS ABAS ====================
+        // 24/12/2026: as etiquetas "Parado" e "Meta 2" das outras abas vinham das listas fixas e ignoravam as
+        // minutas (processo com decisão assinada seguia "parado" na Meta 2). Agora toda aba pergunta aqui, e
+        // aqui se usa o mesmo cálculo da aba dona da informação (getStatusMeta180 e getStatusMeta2P).
+
+        // Minutas prontas na aba Gabinete ainda não lançadas: valem como "minutado", nunca como cumprido.
+        // Cada usuário enxerga as da própria esteira (o assessor não lê a do juiz).
+        let gabProntasCache = { gab: null, dia: '', mapa: new Map() };
+        function gabMinutasProntas() {
+            const dia = getHojeString();
+            if (gabProntasCache.gab === gabProcessos && gabProntasCache.dia === dia) return gabProntasCache.mapa;
+            const mapa = new Map();
+            for (const p of gabDocs()) {
+                if (p.exemplo || p.execStatus !== 'concluido' || !gabTemMinuta(p) || gabArquivado(p) || gabVoltar(p) === 'refazer') continue;
+                if (!['minuta', 'assinar'].includes(gabColunaDe(p)) || !gabTipoDe(p)) continue;
+                const quando = new Date(p.exec?.concluidoEm || p.atualizadoEm || '');
+                if (isNaN(quando)) continue;
+                const chave = normalizarNumeroCNJ(p.numero), data = quando.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+                if ((mapa.get(chave)?.data || '') > data) continue;
+                mapa.set(chave, { assessorId: gabAutorIA(), assessorNome: 'aba Gabinete, ainda não lançada', tipoMinuta: gabTipoDe(p), status: 'pendente', data, naEsteira: true });
+            }
+            gabProntasCache = { gab: gabProcessos, dia, mapa };
+            return mapa;
+        }
+
+        let situacaoCache = { chaves: [], parados: new Map(), meta2: new Map() };
+        function situacaoIndice() {
+            const chaves = [minutas, planoCgj, unidadeMapa, gabProcessos, meta2L27, getHojeString()];
+            if (chaves.some((c, i) => c !== situacaoCache.chaves[i])) {
+                situacaoCache = { chaves, parados: new Map(getStatusMeta180().map(i => [i.chave, i])), meta2: new Map(getStatusMeta2P().map(i => [i.chave, i])) };
+            }
+            return situacaoCache;
+        }
+        // faixa em que o processo continua parado ('' se não está na lista ou já foi movimentado)
+        function faixaParado(chave) {
+            const i = situacaoIndice().parados.get(chave);
+            return i && i.status !== 'cumprido' ? i.faixa : '';
+        }
+        // continua parado, mas já com minuta à espera de assinatura
+        function paradoMinutado(chave) { return situacaoIndice().parados.get(chave)?.status === 'minutado'; }
+        // está na Meta 2 do ano e ainda não foi julgado
+        function meta2SemJulgamento(chave) {
+            const i = CHAVES_META2_A_JULGAR.has(chave) ? situacaoIndice().meta2.get(chave) : null;
+            return !!i && !['cumprido', 'julgado', 'antes'].includes(i.status);
+        }
+
         function getStatusMeta180() {
+            const prontas = gabMinutasProntas();
             const todas = Object.values(minutas).filter(m => m && m.numeroProcesso && m.status !== 'excluida');
             return PROCESSOS_ACOMPANHAMENTO.map(p => {
                 const matches = todas.filter(m => mesmoProcesso(p, m.numeroProcesso) && minutaDepoisDaMovimentacao(m, p.ultimaMov));
@@ -7580,6 +7635,9 @@
                 } else if (emAndamento.length > 0) {
                     status = 'minutado';
                     minutaRef = emAndamento[0];
+                } else if (prontas.has(p.chave) && minutaDepoisDaMovimentacao(prontas.get(p.chave), p.ultimaMov)) {
+                    status = 'minutado';
+                    minutaRef = prontas.get(p.chave);
                 }
                 // 01/12/2026: processo do Cartório marcado como cumprido na aba Plano CGJ (a chefia de
                 // secretaria não usa o sistema) sai da paralisação também aqui e na Meta 2
@@ -8010,7 +8068,7 @@
                             ${resumo.porResponsavel.sem.cumpridos} cumprido(s), ${resumo.porResponsavel.sem.minutados} aguardando, ${resumo.porResponsavel.sem.pendentes} sem minuta
                         </div>
                     ` : ''}
-                    ${(() => { const n = todosItens.filter(i => i.status !== 'cumprido' && CHAVES_META2_A_JULGAR.has(i.chave)).length;
+                    ${(() => { const n = todosItens.filter(i => i.status !== 'cumprido' && meta2SemJulgamento(i.chave)).length;
                         return n > 0 ? `<div class="text-xs text-purple-700 mt-1 font-medium">🔗 ${n} processo(s) desta lista também estão na Meta 2 (a julgar) — priorize sentenças neles (filtro "Também na Meta 2").</div>` : ''; })()}
                 </div>
             `;
@@ -8023,7 +8081,7 @@
                 if (meta180Filtros.tipo && item.tipo !== meta180Filtros.tipo) return false;
                 if (meta180Filtros.responsavel && (item.responsavel || 'sem') !== meta180Filtros.responsavel) return false;
                 if (meta180Filtros.classe && item.classe !== meta180Filtros.classe) return false;
-                if (meta180Filtros.cruzamento === 'meta2' && !CHAVES_META2_A_JULGAR.has(item.chave)) return false;
+                if (meta180Filtros.cruzamento === 'meta2' && !meta2SemJulgamento(item.chave)) return false;
                 if (meta180Filtros.local) {
                     const local = item.local || '__vazio__';
                     if (local !== meta180Filtros.local) return false;
@@ -8084,7 +8142,7 @@
                                     <span class="px-2 py-1 rounded text-xs font-medium ${ACOMP_FAIXA_CORES[item.faixa]?.chip || 'bg-gray-100 text-gray-700'}">${item.faixa}</span>
                                     ${badgeTipo[item.tipo] || ''}
                                     ${item.local === 'Cartório' ? '<span class="px-2 py-1 rounded text-xs bg-orange-100 text-orange-800">Cartório</span>' : ''}
-                                    ${CHAVES_META2_A_JULGAR.has(item.chave) ? '<span class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-800 font-medium">⚖️ Meta 2</span>' : ''}
+                                    ${meta2SemJulgamento(item.chave) ? '<span class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-800 font-medium">⚖️ Meta 2</span>' : ''}
                                     ${item.responsavel ? `<span class="px-2 py-1 rounded text-xs bg-${META180_RESPONSAVEIS[item.responsavel].cor}-100 text-${META180_RESPONSAVEIS[item.responsavel].cor}-800 font-medium">${META180_RESPONSAVEIS[item.responsavel].nome} · Seq ${item.sequencial}</span>`
                                                        : (item.sequencial != null ? `<span class="px-2 py-1 rounded text-xs bg-gray-100 text-gray-600">Seq ${item.sequencial}</span>` : '')}
                                 </div>
@@ -8184,6 +8242,7 @@
                 if (currentView === 'unidade') renderUnidade();
                 if (currentView === 'planocgj') renderPlanoCgj();
                 if (currentView === 'dashboard') renderDashboard();
+                if (currentView === 'gabinete') gabAtualizar();
                 if (typeof agendarSnapshotPainel === 'function') agendarSnapshotPainel();
             }, (e) => log('Erro ao ler meta2Listas', e));
         }
@@ -8204,6 +8263,7 @@
         // assinada no sistema: o juiz diz se foi julgado ou se deixou a meta)
         function getStatusMeta2de27() {
             const { inicio, fim } = META2_ANOS['2027'], posicao = meta2L27.lista?.posicao || '';
+            const prontas = gabMinutasProntas();
             const porChave = new Map();
             Object.values(minutas).forEach(m => {
                 if (!m || !m.numeroProcesso || m.status === 'excluida') return;
@@ -8222,7 +8282,9 @@
                 const assinadas = sent.filter(m => m.status === 'assinada').sort((a, b) => meta2DataSentenca(a).localeCompare(meta2DataSentenca(b)));
                 const noAno = assinadas.find(m => meta2DataSentenca(m) >= inicio && meta2DataSentenca(m) <= fim);
                 const antes = assinadas.filter(m => meta2DataSentenca(m) < inicio && (p.saiu || meta2DataSentenca(m) >= posicao)).pop();
-                const andamento = sent.filter(m => m.status === 'pendente' || m.status === 'correcao').sort(recente)[0];
+                const pronta = prontas.get(p.chave) || null;
+                const andamento = sent.filter(m => m.status === 'pendente' || m.status === 'correcao').sort(recente)[0]
+                    || (pronta?.tipoMinuta === 'Sentença' ? pronta : null);
                 let status = 'pendente', minutaRef = null, em2026 = false;
                 if (noAno) { status = 'cumprido'; minutaRef = noAno; }
                 else if (marca?.status === 'julgado') status = 'julgado';
@@ -8232,7 +8294,7 @@
                 else if (p.saiu || p.so26) status = 'conferir';
                 else if (andamento) { status = 'minutado'; minutaRef = andamento; }
                 return { ...p, grupo: status === 'julgado' || status === 'antes' ? 'julgado' : 'a_julgar', status, minutaRef, marca, em2026, status26: i26?.status || '',
-                    outraMinuta: ms.filter(m => m.tipoMinuta !== 'Sentença').sort(recente)[0] || null };
+                    outraMinuta: meta2OutraMinuta(ms.filter(m => m.tipoMinuta !== 'Sentença').sort(recente)[0], pronta) };
             });
         }
 
@@ -8577,14 +8639,19 @@
         const CHAVES_META2_2026 = new Set(PROCESSOS_META2.filter(p => p.grupo === 'a_julgar').map(p => p.chave));
         // segue o ano vigente: a lista de 2026 até 31/12/2026 e a de 2027 depois
         const CHAVES_META2_A_JULGAR = { has: (k) => (meta2Vigente() === '2027' ? meta2L27.chaves : CHAVES_META2_2026).has(k) };
-        const FAIXA_PARADOS_POR_CHAVE = {};
-        PROCESSOS_ACOMPANHAMENTO.forEach(p => { if (!p.saiuNaCarga) FAIXA_PARADOS_POR_CHAVE[p.chave] = p.faixa; });
 
         let meta2Aba = 'a_julgar';
         let meta2Filtros = { status: '', classe: '', busca: '', assessor: '', cruzamento: '' };
 
+        // despacho ou decisão mais recente do processo (lançado ou pronto na aba Gabinete)
+        function meta2OutraMinuta(lancada, pronta) {
+            const p = pronta && pronta.tipoMinuta !== 'Sentença' ? pronta : null;
+            return p && (!lancada || (p.data || '') > (lancada.data || '')) ? p : (lancada || null);
+        }
+
         function getStatusMeta2P(ano = meta2Vigente()) {
             if (ano === '2027') return getStatusMeta2de27();
+            const prontas = gabMinutasProntas();
             const todas = Object.values(minutas).filter(m => m && m.numeroProcesso && m.status !== 'excluida');
             return PROCESSOS_META2.map(p => {
                 if (p.grupo === 'julgado') {
@@ -8598,6 +8665,7 @@
                     .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
                 const emAndamento = sentencas.filter(m => m.status === 'pendente' || m.status === 'correcao')
                     .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+                const pronta = prontas.get(p.chave) || null;
                 const outras = matches.filter(m => m.tipoMinuta !== 'Sentença')
                     .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
 
@@ -8609,8 +8677,11 @@
                 } else if (emAndamento.length > 0) {
                     status = 'minutado';
                     minutaRef = emAndamento[0];
+                } else if (pronta?.tipoMinuta === 'Sentença' && dentroDoPeriodoMeta2(pronta)) {
+                    status = 'minutado';
+                    minutaRef = pronta;
                 }
-                return { ...p, status, minutaRef, outraMinuta: outras[0] || null };
+                return { ...p, status, minutaRef, outraMinuta: meta2OutraMinuta(outras[0], pronta) };
             });
         }
 
@@ -8851,8 +8922,8 @@
                     </div>
                     <div class="text-xs text-gray-500 mt-1">A linha roxa marca o alvo de ${resumo.alvoPct}% do acervo (${Math.ceil(META2_ANOS[ano].alvo * resumo.acervo)} processos julgados).</div>
                     ${resumo.antes ? `<div class="text-xs text-gray-500 mt-1">${resumo.antes} processo(s) retirado(s) da meta pelo juiz (aba "Já julgados").</div>` : ''}
-                    ${(() => { const n = todosItens.filter(i => i.grupo === 'a_julgar' && i.status !== 'cumprido' && FAIXA_PARADOS_POR_CHAVE[i.chave]).length;
-                        return n > 0 ? `<div class="text-xs text-purple-700 mt-1 font-medium">🔗 ${n} processo(s) a julgar também estão parados há +100 dias — a sentença neles cumpre os dois painéis (use o filtro "Também parados").</div>` : ''; })()}
+                    ${(() => { const par = todosItens.filter(i => i.grupo === 'a_julgar' && i.status !== 'cumprido' && faixaParado(i.chave)), n = par.length, nm = par.filter(i => paradoMinutado(i.chave)).length;
+                        return n > 0 ? `<div class="text-xs text-purple-700 mt-1 font-medium">🔗 ${n} processo(s) a julgar também estão parados há +100 dias${nm ? ` (${nm} já com minuta aguardando assinatura)` : ''} — a sentença neles cumpre os dois painéis (use o filtro "Também parados").</div>` : ''; })()}
                 </div>
             `;
 
@@ -8861,7 +8932,7 @@
             const filtrados = meta2ItensDaAba(todosItens, ano).filter(item => {
                 if (meta2Filtros.status && item.status !== meta2Filtros.status) return false;
                 if (meta2Filtros.assessor && (!item.minutaRef || item.minutaRef.assessorId !== meta2Filtros.assessor)) return false;
-                if (meta2Filtros.cruzamento === 'parados' && !FAIXA_PARADOS_POR_CHAVE[item.chave]) return false;
+                if (meta2Filtros.cruzamento === 'parados' && !faixaParado(item.chave)) return false;
                 if (meta2Filtros.cruzamento === 'de26' && !item.status26) return false;
                 if (meta2Filtros.cruzamento === 'novos' && item.status26) return false;
                 if (meta2Filtros.classe && item.classe !== meta2Filtros.classe) return false;
@@ -8891,7 +8962,7 @@
                     </div>` : '';
                 const outraInfo = !item.minutaRef && item.outraMinuta ? `
                     <div class="text-xs text-gray-500 mt-1">
-                        ℹ️ Há minuta de ${escapeHtml(item.outraMinuta.tipoMinuta || '')} (${escapeHtml(item.outraMinuta.assessorNome || '')}) — não cumpre a Meta 2
+                        ℹ️ ${escapeHtml(item.outraMinuta.tipoMinuta || 'Minuta')} ${item.outraMinuta.status === 'assinada' ? (item.outraMinuta.tipoMinuta === 'Despacho' ? 'assinado' : 'assinada') : 'aguardando assinatura'} (${escapeHtml(item.outraMinuta.assessorNome || '')}${item.outraMinuta.data ? ', minuta de ' + formatarDataBrasilia(item.outraMinuta.data) : ''}) — não cumpre a Meta 2
                     </div>` : '';
                 const obs = obsAcompanhamento[item.chave];
                 const obsInfo = obs && obs.texto ? `
@@ -8909,7 +8980,7 @@
                                     ${item.em2026 ? '<span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">✔ Julgado em 2026</span>' : badgeStatus[item.status]}
                                     ${item.status !== 'fora' && meta2Antigo(item, ano) ? `<span class="px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-800" title="Distribuído até ${resumo.corte}: a Meta 2 exige o julgamento de 100% destes">${resumo.anos}+ anos · 100%</span>` : ''}
                                     ${item.segredo ? '<span class="px-1.5 py-0.5 rounded text-xs bg-red-50 text-red-700">segredo</span>' : ''}
-                                    ${FAIXA_PARADOS_POR_CHAVE[item.chave] ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[FAIXA_PARADOS_POR_CHAVE[item.chave]] || {}).chip || 'bg-gray-100 text-gray-700'}">⏱ Parado ${FAIXA_PARADOS_POR_CHAVE[item.chave]}</span>` : ''}
+                                    ${faixaParado(item.chave) ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[faixaParado(item.chave)] || {}).chip || 'bg-gray-100 text-gray-700'}">⏱ Parado ${faixaParado(item.chave)}${paradoMinutado(item.chave) ? ' · minuta aguardando assinatura' : ''}</span>` : ''}
                                 </div>
                                 <div class="text-sm text-gray-600 mt-1">${escapeHtml(item.classe)}${item.assunto ? ' — ' + escapeHtml(item.assunto) : ''}</div>
                                 ${minutaInfo}
@@ -9525,6 +9596,7 @@
         const GAB_RE_CNJ_TEXTO = /\b(\d{7}-?\d{2}\.?\d{4}\.?\d\.?\d{2}\.?\d{4})(?:\s*\/\s*(\d{1,4}))?/g;
 
         let gabProcessos = {};
+        let gabProntasAssinatura = '';
         let gabSistema = {};
         let gabCarregado = false;
         let gabErroLeitura = '';
@@ -9579,6 +9651,13 @@
                 gabAtualizar();
                 gabRedesenharListas();
                 gabAgendarConciliacao();
+                // minuta que ficou pronta, foi refeita ou lançada muda os números do painel geral e do snapshot
+                const prontas = [...gabMinutasProntas()].map(([k, m]) => k + m.tipoMinuta + m.data).sort().join('|');
+                if (prontas !== gabProntasAssinatura) {
+                    gabProntasAssinatura = prontas;
+                    if (currentView === 'dashboard') renderDashboard();
+                    agendarSnapshotPainel();
+                }
             }, (error) => {
                 gabErroLeitura = descreverErroGravacao(error);
                 log('Erro ao ler gabinete/processos', error);
@@ -10250,11 +10329,14 @@
             const itU = (typeof unidadeMapa !== 'undefined') ? unidadeMapa.get(chave) : null;
             const rot = { parados: 'lista de processos parados', meta2: 'lista da Meta 2', meta2fora: 'lista de cumprimentos e incidentes antigos da aba Meta 2', plano: 'aba Plano CGJ', acervo: 'fila de conclusos da aba Acervo da unidade' }[origem] || 'sistema';
             const partes = [`Pedido pelo juiz a partir da ${rot}.`];
-            if (it180) partes.push(`Parado há ${diasParadoMeta180(it180.ultimaMov)} dias (última movimentação em ${formatarDataBrasilia(it180.ultimaMov)}; local: ${it180.local || 'não informado'}).`);
+            if (it180 && it180.status === 'cumprido') {
+                const a = it180.minutaRef;
+                partes.push(a ? `Já não está parado: há ${a.tipoMinuta || 'minuta'} assinada no sistema (minuta de ${formatarDataBrasilia(a.data)}). Veja se esse ato já consta dos autos e não o repita.` : 'Já não está parado: foi movimentado depois da lista da Corregedoria.');
+            } else if (it180) partes.push(`Parado há ${diasParadoMeta180(it180.ultimaMov)} dias (última movimentação em ${formatarDataBrasilia(it180.ultimaMov)}; local: ${it180.local || 'não informado'}).`);
             if (itU) partes.push(`No e-SAJ (posição de ${formatarDataBrasilia(unidade.posicao)}): ${itU.mov || 'sem movimentação'}${itU.data ? ' em ' + formatarDataBrasilia(itU.data) : ''}.`);
-            if (CHAVES_META2_A_JULGAR.has(chave)) partes.push('Processo da Meta 2 do CNJ ainda sem julgamento.');
+            if (meta2SemJulgamento(chave)) partes.push('Processo da Meta 2 do CNJ ainda sem julgamento.');
             else if (meta2L27.chaves.has(chave)) partes.push('Processo da Meta 2 do CNJ de 2027 ainda sem julgamento.');
-            if (it180 && it180.local === 'Cartório') partes.push('Na lista da Corregedoria ele está no Cartório: veja se há ato do gabinete a praticar antes de minutar.');
+            if (it180 && it180.status !== 'cumprido' && it180.local === 'Cartório') partes.push('Na lista da Corregedoria ele está no Cartório: veja se há ato do gabinete a praticar antes de minutar.');
             return { classe: (it180 && it180.classe) || (itM2 && itM2.classe) || (itU && itU.classe) || '', notas: partes.join(' ') };
         }
         function gabBotaoMinutar(numero, origem) {
@@ -11823,7 +11905,7 @@
                 const marca = (i.localKey === 'cartorio' || i.localKey === 'semLocal')
                     ? `<label class="text-xs text-gray-600 whitespace-nowrap no-print"><input type="checkbox" ${i.marca?.feito ? 'checked' : ''} onchange="planoMarcarCartorio('${i.chave}', this.checked)"> ${i.localKey === 'semLocal' ? 'regularizado' : 'cumprido'}</label>${i.marca?.feito ? `<div class="text-xs text-gray-400">${planoFmtData(i.marca.data)} · ${escapeHtml(i.marca.por || '')}</div>` : ''}`
                     : (i.minutaRef ? `<div class="text-xs text-gray-500">${escapeHtml(i.minutaRef.tipoMinuta || '')} · ${escapeHtml(i.minutaRef.assessorNome || '')}</div>` : '');
-                return `<tr class="border-t border-gray-100 align-top"><td class="py-1.5 pr-3 font-mono text-xs">${escapeHtml(i.numero)}${!i.resolvido && i.status === 'pendente' ? ' ' + gabBotaoMinutar(i.numero, 'plano') : ''}${CHAVES_META2_A_JULGAR.has(i.chave) ? ' <span class="px-1.5 py-0.5 rounded text-xs bg-purple-100 text-purple-800 font-sans">Meta 2</span>' : ''}${obs?.texto ? `<div class="font-sans text-xs text-gray-600 bg-cyan-50 rounded px-1 mt-1 max-w-xs">💬 ${escapeHtml(obs.texto)}</div>` : ''}</td>
+                return `<tr class="border-t border-gray-100 align-top"><td class="py-1.5 pr-3 font-mono text-xs">${escapeHtml(i.numero)}${!i.resolvido && i.status === 'pendente' ? ' ' + gabBotaoMinutar(i.numero, 'plano') : ''}${meta2SemJulgamento(i.chave) ? ' <span class="px-1.5 py-0.5 rounded text-xs bg-purple-100 text-purple-800 font-sans">Meta 2</span>' : ''}${obs?.texto ? `<div class="font-sans text-xs text-gray-600 bg-cyan-50 rounded px-1 mt-1 max-w-xs">💬 ${escapeHtml(obs.texto)}</div>` : ''}</td>
                     <td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(i.classe || '')}</td>
                     <td class="py-1.5 pr-3 text-xs">${i.dias} dias</td><td class="py-1.5 pr-3 text-xs text-gray-600">${escapeHtml(i.tipo || '')}</td>
                     <td class="py-1.5 pr-3">${st}</td><td class="py-1.5">${marca}${botoes}</td></tr>`;
@@ -11891,15 +11973,10 @@
 
         // ---------- ligações com as outras abas ----------
         // Etiqueta nos cards da aba Gabinete: processo da lista de paralisados do plano ainda não resolvido.
-        let planoCache180 = { min: null, plano: null, esaj: null, mapa: new Map() };
         function planoEtiquetaGab(numero) {
             const d = normalizarNumeroCNJ(numero);
             if (d.length < 20) return '';
-            // cache: a aba Gabinete chama isto em cada card; recalcula só quando minutas ou o plano mudam
-            if (planoCache180.min !== minutas || planoCache180.plano !== planoCgj || planoCache180.esaj !== unidadeMapa) {
-                planoCache180 = { min: minutas, plano: planoCgj, esaj: unidadeMapa, mapa: new Map(getStatusMeta180().map(x => [x.chave, x])) };
-            }
-            const it = planoCache180.mapa.get(d);
+            const it = situacaoIndice().parados.get(d);
             if (!it || it.status === 'cumprido') return '';
             const dias = diasParadoMeta180(it.ultimaMov);
             if (dias >= 120) return gabPill('Plano CGJ · +120', 'crit', 'Paralisado há mais de 120 dias (lista da Corregedoria): meta do plano: nenhum até 31/01/2027');
