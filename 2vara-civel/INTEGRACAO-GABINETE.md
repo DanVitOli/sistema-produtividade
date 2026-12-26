@@ -257,6 +257,18 @@ acontecem dentro do sistema.
 - Campos só do juiz, que o script recusa gravar: `relatorio.conferido`, `relatorio.conferidoEm` e `excluida`. A exclusão é lógica.
 - Os .docx ficam em `OneDrive\Desktop\Processos\Audiências\<AAAA-MM-DD>\`.
 
+### `gabinete/textos/<id>` e `gabinete/textosMeta/<id>` (Mesa de revisão, 26/12/2026)
+
+- O site não abre o .docx do computador do juiz. O executor grava aqui o texto da minuta, só para leitura na Mesa; o .docx continua sendo o original.
+- `textos/<id>`: `{p: [{t, c, b, r}], em}` (`c` centralizado, `b` negrito, `r` recuado; `em` = hora da cópia). `textosMeta/<id>`: `{arquivo, mod}`, para saber se o arquivo mudou.
+- `integracao_sistema.py` grava o texto antes de marcar o processo como concluído (`mesclar`, `mesclar-lote`). No `trava-liberar`, atualiza os editados no Word e retira os que já foram lançados. À mão: `integracao_sistema.py textos [--simular]`.
+- A leitura segue a regra de `gabinete/`: só o juiz e a conta gabinete-auto.
+
+### `filasSaj/<id>` (Filas do SAJ, 26/12/2026)
+
+- Listas da fila de conclusos exportadas do SAJ e enviadas pelo juiz: `{fila, posicao, arquivo, total, itens: {<chave>: "AAAA-MM-DD" de entrada}, enviadoEm, enviadoPor}`. A mesma fila na mesma data substitui a anterior.
+- Só a fila "Todas as filas" alimenta a previsão do Placar.
+
 ### O que deixou de existir
 
 - `sistema/produtividade` (snapshot copiado para o Painel) e a ponte manual de

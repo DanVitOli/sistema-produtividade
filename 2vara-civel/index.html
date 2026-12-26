@@ -27,7 +27,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 
     <!-- Tipografia do layout -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Sofia+Sans+Condensed:wght@800&display=swap">
 
     <!-- 08/11/2026: CDNs com versão fixa; integrity (SRI) com o hash publicado pelo cdnjs
          (api.cdnjs.com/libraries/<lib>/<versão>?fields=sri), conferido contra o arquivo servido.
@@ -352,6 +352,53 @@
         /* campos de formulário e foco */
         .miolo input, .miolo select, .miolo textarea{ border-color: var(--linha); }
         .miolo *:focus, #login-screen *:focus{ --tw-ring-color: rgba(14,116,144,.35); }
+        /* ==================== MESA, FICHA, PLACAR, FILAS E RELATÓRIO (26/12/2026) ==================== */
+        .mb{ min-height:44px; padding:0 16px; border-radius:8px; border:1px solid var(--acento); background:var(--cartao); color:var(--acento); font-weight:600; cursor:pointer; }
+        .mb.cheio{ background:var(--acento); color:#fff; } .mb:disabled{ opacity:.5; }
+        .mb:focus-visible,.mesa-item:focus-visible,.ficha-sug button:focus-visible{ outline:3px solid #e08a00; outline-offset:2px; }
+        .mcartao{ background:var(--cartao); border:1px solid var(--linha); border-radius:10px; padding:18px 20px; color:var(--tinta); }
+        .mcartao h3{ font-weight:600; font-size:17px; margin:0 0 10px; }
+        .msub{ color:var(--tinta2); font-size:14px; }
+        .mcampo{ min-height:44px; border:1px solid var(--linha); border-radius:8px; padding:0 12px; background:var(--cartao); color:var(--tinta); font-size:16px; max-width:100%; }
+        .mesa{ display:grid; grid-template-columns:280px minmax(0,1fr) 270px; gap:20px; align-items:start; color:var(--tinta); }
+        .mesa>*{ min-width:0; }
+        .mesa-lista{ position:sticky; top:calc(76px + var(--faixa,0px)); max-height:calc(100vh - 96px - var(--faixa,0px)); display:flex; flex-direction:column; gap:10px; }
+        .mesa-rol{ overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+        .mesa-item{ text-align:left; padding:10px 12px; border:0; border-radius:8px; background:none; color:var(--tinta); cursor:pointer; font-size:14px; line-height:1.4; }
+        .mesa-item[aria-pressed=true]{ background:var(--cartao); box-shadow:0 0 0 1px var(--linha); }
+        .mesa-item .l1{ display:flex; justify-content:space-between; gap:8px; }
+        .mesa-doc{ background:var(--cartao); border:1px solid var(--linha); border-radius:4px; padding:clamp(18px,3vw,44px); font:17px/1.7 'Lora',Georgia,serif; overflow-wrap:anywhere; }
+        .mesa-doc p{ margin:0 0 14px; text-align:justify; hyphens:auto; } .mesa-doc p.c{ text-align:center; } .mesa-doc p.b{ font-weight:600; } .mesa-doc p.r{ margin-left:12%; font-size:15px; }
+        .mesa-acoes{ position:sticky; bottom:0; background:var(--papel); padding:12px 0; display:flex; flex-wrap:wrap; gap:10px; }
+        .mesa-aviso{ background:#ffe2b8; color:#4a2a00; border-radius:8px; padding:12px 16px; font-size:15px; }
+        .mesa-aviso button{ margin-top:8px; }
+        .mtag{ display:inline-block; padding:2px 9px; border-radius:6px; background:var(--trilho); color:#fff; font-size:13px; margin:0 6px 6px 0; }
+        .mtag.am{ background:#ffe2b8; color:#4a2a00; margin:0; }
+        .mtempo{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; font-size:15px; }
+        .mtempo time{ display:block; color:var(--tinta2); font-size:13px; }
+        .mesa h2,#ficha-modal h2{ font-family:'IBM Plex Sans',sans-serif; }
+        .ficha-sug:empty{ display:none; }
+        .ficha-busca{ position:relative; }
+        .ficha-sug{ position:absolute; right:0; top:48px; width:min(340px,86vw); background:var(--cartao); border:1px solid var(--linha); border-radius:10px; box-shadow:0 12px 30px rgba(0,0,0,.18); overflow:hidden; z-index:45; }
+        .ficha-sug button{ display:block; width:100%; text-align:left; padding:9px 14px; border:0; background:none; color:var(--tinta); font-size:14px; cursor:pointer; }
+        .ficha-sug button:hover{ background:var(--acentoclaro); }
+        #ficha-modal{ position:fixed; inset:0; z-index:48; display:flex; justify-content:center; align-items:flex-start; padding:calc(4vh + var(--faixa,0px)) 12px 4vh; background:rgba(0,0,0,.45); overflow-y:auto; }
+        #ficha-modal>div{ background:var(--papel); color:var(--tinta); width:min(880px,100%); border-radius:12px; padding:22px; }
+        .duas{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(var(--min,300px),100%),1fr)); gap:16px; }
+        .placar{ background:var(--cartao); color:var(--tinta); border:1px solid var(--linha); border-radius:10px; overflow:hidden; }
+        .placar .topo-p{ padding:24px 28px 0; }
+        .placar h2{ font:800 clamp(34px,5vw,60px)/1 'Sofia Sans Condensed','Arial Narrow',sans-serif; margin:0 0 12px; max-width:900px; }
+        .placar .graf{ position:relative; height:280px; margin:18px 28px 0; } .placar svg{ position:absolute; inset:0; width:100%; height:100%; }
+        .placar .graf span{ position:absolute; font-weight:600; font-size:14px; white-space:nowrap; }
+        .placar .sim{ background:#111; color:#fff; padding:20px 28px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:14px 40px; align-items:center; }
+        .placar .sim input[type=range]{ width:100%; height:40px; accent-color:#ff4a1c; } .placar .sim big{ font:800 40px/1.1 'Sofia Sans Condensed','Arial Narrow',sans-serif; display:block; }
+        .mbar{ position:relative; height:20px; background:var(--linha); } .mbar i{ display:block; height:100%; background:var(--tinta); } .mbar b{ position:absolute; top:-4px; bottom:-4px; width:3px; background:#ff4a1c; }
+        .mt{ width:100%; border-collapse:collapse; font-size:15px; } .mt th,.mt td{ padding:8px 6px; border-bottom:1px solid var(--linha); text-align:left; vertical-align:top; } .mt .n{ text-align:right; font-variant-numeric:tabular-nums; }
+        .mrol{ overflow-x:auto; }
+        .rel-doc{ overflow-x:auto; background:#fff; color:#111; border:1px solid var(--linha); padding:clamp(18px,5vw,64px); font:16px/1.6 'Times New Roman',serif; }
+        .rel-doc p{ margin:0 0 12px; text-align:justify; } .rel-doc h4{ font-weight:700; margin:20px 0 8px; } .rel-doc table{ width:100%; border-collapse:collapse; margin:0 0 14px; font-size:15px; } .rel-doc th,.rel-doc td{ border:1px solid #777; padding:5px 8px; text-align:left; } .rel-doc mark{ background:#ffe08a; color:#111; }
+        @media (max-width:1180px){ .mesa{ grid-template-columns:250px minmax(0,1fr); } .mesa-ficha{ grid-column:2; } }
+        @media (max-width:760px){ .mesa{ grid-template-columns:minmax(0,1fr); } .mesa-lista{ position:static; max-height:none; } .mesa-rol{ max-height:260px; } .mesa-ficha{ grid-column:1; } .placar .topo-p{ padding:18px 16px 0; } .placar .graf{ margin:14px 16px 0; height:220px; } .placar .sim{ padding:16px; } #ficha-busca{ width:150px; } .placar .rot-meta{ transform:translateY(-20px); } }
     </style>
 </head>
 <body class="min-h-screen">
@@ -426,6 +473,10 @@
                     <div class="data-topo" id="topo-data"></div>
                 </div>
                 <div class="direita">
+                    <form class="ficha-busca" role="search" onsubmit="fichaEnviar(event)">
+                        <input id="ficha-busca" class="mcampo" type="search" inputmode="numeric" autocomplete="off" aria-label="Ficha do processo: digite o número" placeholder="Ficha do processo" oninput="fichaSugere(this.value)" onfocus="fichaSugere(this.value)" onblur="setTimeout(()=>fichaSugere(''),250)">
+                        <div id="ficha-sug" class="ficha-sug"></div>
+                    </form>
                     <div id="notificacoes-container" class="hidden">
                         <button onclick="abrirModalNotificacoes()" class="relative bg-indigo-500 text-white p-2 rounded-full hover:bg-indigo-600 transition-colors" title="Notificações">
                             <i data-lucide="bell" class="h-5 w-5"></i>
@@ -918,6 +969,11 @@
 
     <!-- Módulo Acervo da Unidade (planilha "Processos em andamento" do e-SAJ; 13/12/2026) -->
     <div id="unidade-view" class="hidden"></div>
+
+    <!-- Mesa de revisão, filas do SAJ e relatório à CGJ (26/12/2026; apenas juiz) -->
+    <div id="mesa-view" class="hidden"></div>
+    <div id="filas-view" class="hidden"></div>
+    <div id="relcgj-view" class="hidden"></div>
 
 
     <!-- Módulo Gabinete (esteira do Painel do Gabinete; apenas juiz) -->
@@ -2891,7 +2947,7 @@
                     setupNavigation();
                     setupMeta10Options();
                     if (database) setupFirebaseListeners();
-                    showView('dashboard');
+                    showView(currentUser.isJuiz ? 'mesa' : 'dashboard');
 
                     log('Aplicação inicializada com sucesso');
                 } catch (error) {
@@ -2900,7 +2956,7 @@
                     setupUserInfo();
                     setupNavigation();
                     setupMeta10Options();
-                    showView('dashboard');
+                    showView(currentUser.isJuiz ? 'mesa' : 'dashboard');
                 }
                 
             } catch (error) {
@@ -2940,6 +2996,9 @@
 
         const TITULOS_VIEWS = {
             dashboard: 'Painel do Dia',
+            mesa: 'Mesa de Revisão',
+            filas: 'Filas do SAJ',
+            relcgj: 'Relatório à CGJ',
             registro: 'Registrar Minuta',
             historico: 'Histórico de Minutas',
             balcao: 'Balcão Virtual',
@@ -2955,6 +3014,9 @@
         };
 
         const ICONES_NAV = {
+            mesa: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 1.5h9v12H3zM5.5 8l1.7 1.7L10 6"/></svg>',
+            filas: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3.5h11M2 7.5h7M2 11.5h4M11.5 7v5M9.5 10l2 2 2-2"/></svg>',
+            relcgj: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 1.5h6l3 3v9H3zM5.5 7.5h4M5.5 10h4"/></svg>',
             unidade: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 4.5h12v8.5h-12z"/><path d="M3 4.5V2.5h9v2M5.5 8h4"/></svg>',
             planocgj: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="1.5" width="10" height="12" rx="1.5"/><path d="M5 5.5l1.2 1.2L8.5 4.5M5 10h5"/></svg>',
             dashboard: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="8.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="8.5" width="5" height="5" rx="1"/><rect x="8.5" y="8.5" width="5" height="5" rx="1"/></svg>',
@@ -2983,7 +3045,8 @@
             let html = '';
 
             html += '<div class="grupo">Produção</div>';
-            html += itemNav('dashboard', 'Painel do Dia');
+            if (currentUser.isJuiz) html += itemNav('mesa', 'Mesa de revisão');
+            html += itemNav('dashboard', currentUser.isJuiz ? 'Placar da vara' : 'Painel do Dia');
             html += itemNav('registro', 'Registrar Minuta');
             html += itemNav('historico', 'Histórico');
 
@@ -2992,6 +3055,7 @@
             html += itemNav('meta180', 'Parados (180 a 60)');
             html += itemNav('meta2', 'Meta 2');
             html += itemNav('planocgj', 'Plano CGJ');
+            if (currentUser.isJuiz) html += itemNav('relcgj', 'Relatório à CGJ') + itemNav('filas', 'Filas do SAJ');
             if (currentUser.isJuiz) {
                 html += itemNav('metas', 'Acompanhamento');
             }
@@ -3111,7 +3175,7 @@
             try {
                 log(`Navegando para: ${view}`);
                 
-                document.querySelectorAll('[id$="-view"]').forEach(el => {
+                document.querySelectorAll('[id$="-view"]:not(#titulo-view)').forEach(el => {
                     if (el) el.classList.add('hidden');
                 });
 
@@ -3120,7 +3184,7 @@
                 });
 
                 const tituloEl = document.getElementById('titulo-view');
-                if (tituloEl) tituloEl.textContent = TITULOS_VIEWS[view] || '2ª Vara Cível';
+                if (tituloEl) tituloEl.textContent = (view === 'dashboard' && currentUser?.isJuiz ? 'Placar da Vara' : TITULOS_VIEWS[view]) || '2ª Vara Cível';
                 fecharTrilho();
 
                 currentView = view;
@@ -3158,6 +3222,15 @@
                         break;
                     case 'unidade':
                         renderUnidade();
+                        break;
+                    case 'mesa':
+                        renderMesa();
+                        break;
+                    case 'filas':
+                        renderFilas();
+                        break;
+                    case 'relcgj':
+                        renderRelCgj();
                         break;
                     case 'painelia': // tela retirada em 17/11/2026: o endereço antigo abre a aba Gabinete
                         showView('gabinete');
@@ -9327,6 +9400,488 @@
             }, 4000);
         }
 
+        // ==================== AVISO DE MINUTA REPETIDA (26/12/2026) ====================
+        // Ato do MESMO processo (número inteiro, com o incidente) registrado nos últimos 30 dias. Aparece na Mesa
+        // antes de assinar e no botão Minutar antes de pôr na fila. O lançamento continua com a trava de 7 dias.
+        const REPETIDA_DIAS = 30;
+        let porChaveCache = { fonte: null, mapa: new Map() };
+        function minutasDoProcesso(chave) {
+            if (porChaveCache.fonte !== minutas) {
+                const mapa = new Map();
+                for (const [id, m] of Object.entries(minutas)) {
+                    if (!m || m.status === 'excluida' || !m.numeroProcesso) continue;
+                    const k = normalizarNumeroCNJ(m.numeroProcesso);
+                    if (!mapa.has(k)) mapa.set(k, []);
+                    mapa.get(k).push({ id, ...m });
+                }
+                porChaveCache = { fonte: minutas, mapa };
+            }
+            return porChaveCache.mapa.get(chave) || [];
+        }
+        function somaDias(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+        function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000); }
+        function minutasRepetidas(numero, { painelId = '', minutaId = '' } = {}) {
+            const desde = somaDias(getHojeString(), -REPETIDA_DIAS);
+            return minutasDoProcesso(normalizarNumeroCNJ(numero))
+                .filter(m => (m.data || '') >= desde && m.id !== minutaId && !(painelId && m.painelId === painelId))
+                .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+        }
+        function repetidaTexto(l) {
+            return l.map(m => {
+                const d = diasEntre(m.data, getHojeString());
+                return `${m.tipoMinuta || 'Ato'} ${m.status === 'assinada' ? 'com assinatura registrada' : 'à espera de assinatura'} (minuta de ${formatarDataBrasilia(m.data)}, ${d === 0 ? 'hoje' : d === 1 ? 'ontem' : `há ${d} dias`})`;
+            }).join('; ');
+        }
+
+        // ==================== FICHA ÚNICA DO PROCESSO ====================
+        let fichaCache = { fontes: [], mapa: new Map() };
+        function fichaIndice() {
+            const fontes = [minutas, unidadeMapa, gabProcessos, meta2L27, julgados, pedidosBalcao];
+            if (fontes.some((f, i) => f !== fichaCache.fontes[i])) {
+                const mapa = new Map();
+                const poe = (n, classe) => { const k = normalizarNumeroCNJ(n); if (k.length < 20) return; const a = mapa.get(k); if (!a) mapa.set(k, { chave: k, numero: String(n).trim(), classe: classe || '' }); else if (!a.classe && classe) a.classe = classe; };
+                unidadeMapa.forEach(i => poe(i.numero, i.classe));
+                PROCESSOS_ACOMPANHAMENTO.forEach(i => poe(i.numero, i.classe));
+                PROCESSOS_META2.forEach(i => poe(i.numero, i.classe));
+                [...meta2L27.itens, ...meta2L27.fora].forEach(i => poe(i.numero, i.classe));
+                julgItens().forEach(i => poe(i.numero, i.classe));
+                gabDocs().forEach(p => poe(p.numero, p.classe));
+                Object.values(minutas).forEach(m => { if (m?.numeroProcesso) poe(m.numeroProcesso); });
+                Object.values(pedidosBalcao).forEach(p => { if (p?.numeroProcesso) poe(p.numeroProcesso); });
+                fichaCache = { fontes, mapa };
+            }
+            return fichaCache.mapa;
+        }
+        function fichaDados(numero) {
+            const chave = normalizarNumeroCNJ(numero), hoje = getHojeString(), sit = situacaoIndice();
+            const base = fichaIndice().get(chave) || { chave, numero, classe: '' };
+            const e = unidadeMapa.get(chave), par = sit.parados.get(chave);
+            const m26 = getStatusMeta2P('2026').find(i => i.chave === chave), m27 = meta2L27.lista ? getStatusMeta2P('2027').find(i => i.chave === chave) : null;
+            const jul = julgItens().find(i => i.chave === chave), mins = minutasDoProcesso(chave), cards = gabDocs().filter(p => !p.exemplo && normalizarNumeroCNJ(p.numero) === chave);
+            const balcao = Object.values(pedidosBalcao).filter(p => p && normalizarNumeroCNJ(p.numeroProcesso) === chave);
+            const listas = [], tempo = [];
+            const rotM2 = i => ['julgado', 'cumprido'].includes(i.status) ? 'julgado' : i.status === 'minutado' ? 'sentença à espera de assinatura' : i.status === 'antes' ? 'julgado antes de 2026' : i.status === 'conferir' ? 'a conferir' : 'a julgar';
+            if (m26) listas.push(`Meta 2 de 2026: ${rotM2(m26)}`);
+            if (m27) listas.push(`Meta 2 de 2027: ${rotM2(m27)}`);
+            if (par) listas.push(par.status === 'cumprido' ? 'Parados: já movimentado' : `Parado há ${diasParadoMeta180(par.ultimaMov)} dias${par.status === 'minutado' ? ', com minuta pronta' : ''}`);
+            if (par && ['+120 dias', '+180 dias'].includes(par.faixaPlanilha)) listas.push('Plano CGJ');
+            if (jul && !jul.baixado) listas.push('Julgado a baixar');
+            const concluso = e && unidadeConclusoTipo(e.mov) ? unidadeConclusoTipo(e.mov) : '';
+            const atendido = !!concluso && mins.some(m => m.status === 'assinada' && (m.data || '') >= e.data);
+            if (concluso) listas.push(atendido ? 'Conclusão já atendida' : `Concluso para ${concluso.toLowerCase()}`);
+            if (balcao.some(p => p.status === 'pendente')) listas.push('Pedido do balcão pendente');
+            const dia = iso => { const d = new Date(iso || ''); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); };
+            if (e?.data) tempo.push({ d: e.data, t: `e-SAJ: ${e.mov}` });
+            if (par?.ultimaMov && par.ultimaMov !== e?.data) tempo.push({ d: par.ultimaMov, t: 'Última movimentação na lista da Corregedoria' });
+            for (const m of mins) tempo.push({ d: m.data, t: `${m.tipoMinuta || 'Minuta'} de ${m.assessorNome || 'autor não informado'}: ${{ assinada: 'assinada', pendente: 'à espera de assinatura', correcao: 'correção pedida' }[m.status] || m.status}` });
+            for (const p of cards) {
+                if (p.execStatus === 'fila') tempo.push({ d: dia(p.exec?.pedidoEm || p.criadoEm), t: 'Na fila do executor' });
+                if (gabTemMinuta(p)) tempo.push({ d: dia(p.exec?.concluidoEm || p.atualizadoEm), t: `${gabTipoDe(p) || 'Minuta'} preparada pelo Claude` });
+                else if (gabOuvirMidia(p)) tempo.push({ d: dia(p.exec?.concluidoEm), t: 'Depende de ouvir a mídia da audiência' });
+            }
+            for (const p of balcao) tempo.push({ d: p.dataPedido, t: `Balcão: ${p.resumo || p.categoria || 'pedido'} (${p.status || 'pendente'})` });
+            tempo.sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+            const raiz = chave.slice(0, 20), relacionados = raiz.length === 20 ? [...fichaIndice().values()].filter(i => i.chave !== chave && i.chave.startsWith(raiz)) : [];
+            const pronta = cards.find(p => mesaServe(p)), fila = cards.find(p => ['fila', 'executando'].includes(p.execStatus));
+            const situacao = pronta ? 'Minuta pronta, à espera da sua revisão.' : fila ? (fila.execStatus === 'fila' ? 'Na fila do executor.' : 'O executor está trabalhando neste processo.')
+                : mins.some(m => m.status === 'pendente') ? 'Minuta registrada, à espera de assinatura.' : concluso && !atendido ? `Concluso para ${concluso.toLowerCase()} há ${Math.max(0, diasEntre(e.data, hoje))} dias, sem minuta assinada depois da conclusão.`
+                : atendido ? 'Conclusão já atendida por minuta assinada.' : e ? `Fora da fila de conclusos na posição de ${formatarDataBrasilia(unidade.posicao)}.` : 'Não consta do acervo em andamento carregado no sistema.';
+            return { ...base, chave, classe: base.classe || e?.classe || '', e, listas, tempo, relacionados, situacao, pronta, obs: obsAcompanhamento[chave] };
+        }
+        const fichaTempoHTML = (t, n = 99) => `<ol class="mtempo">${t.slice(0, n).map(x => `<li><time>${x.d ? formatarDataBrasilia(x.d) : 'sem data'}</time>${escapeHtml(x.t)}</li>`).join('') || '<li class="msub">Nada registrado no sistema.</li>'}</ol>`;
+        const fichaListasHTML = l => l.map(x => `<span class="mtag">${escapeHtml(x)}</span>`).join('') || '<span class="msub">Em nenhuma lista de controle.</span>';
+        let fichaAberta = '', fichaFoco = null;
+        function fichaAbrir(numero) {
+            if (normalizarNumeroCNJ(numero).length < 20) { showNotification('Digite o número completo ou escolha uma das sugestões.', 'warning'); return; }
+            if (!fichaAberta) fichaFoco = document.activeElement;
+            fichaAberta = numero;
+            fichaSugere('');
+            let el = document.getElementById('ficha-modal');
+            if (!el) { el = document.createElement('div'); el.id = 'ficha-modal'; el.onclick = ev => { if (ev.target === el) fichaFechar(); }; document.body.appendChild(el); }
+            const f = fichaDados(numero), obs = f.obs && (typeof f.obs === 'string' ? f.obs : f.obs.texto || f.obs.obs || '');
+            el.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Ficha do processo">
+                <div style="display:flex;justify-content:space-between;gap:12px;align-items:start"><div><h2 style="font-size:22px;font-weight:600;margin:0;overflow-wrap:anywhere">${escapeHtml(f.numero)}</h2><div class="msub">${escapeHtml(f.classe || 'classe não informada')}</div></div>
+                <button class="mb" id="ficha-fechar" onclick="fichaFechar()">Fechar</button></div>
+                <p style="font-size:17px;margin:14px 0">${escapeHtml(f.situacao)}</p>
+                <div class="duas"><section class="mcartao"><h3>Onde este processo aparece</h3>${fichaListasHTML(f.listas)}
+                    ${f.e?.compl ? `<p class="msub" style="margin-top:10px">Complemento no e-SAJ: ${escapeHtml(f.e.compl)}</p>` : ''}
+                    ${obs ? `<p style="margin-top:10px">Observação: ${escapeHtml(obs)}</p>` : ''}
+                    ${f.relacionados.length ? `<h3 style="margin-top:16px">Principal e incidentes</h3>${f.relacionados.map(r => `<button class="mb" style="margin:0 6px 6px 0;font-size:14px" data-n="${escapeAttr(r.numero)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(r.numero)}</button>`).join('')}` : ''}
+                </section><section class="mcartao"><h3>Linha do tempo</h3>${fichaTempoHTML(f.tempo)}</section></div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center">${currentUser?.isJuiz && f.pronta ? `<button class="mb cheio" onclick="fichaFechar();mesaAbrir('${escapeAttr(f.pronta.id)}')">Revisar a minuta</button>` : ''}${gabBotaoMinutar(f.numero, 'sistema')}</div></div>`;
+            document.getElementById('ficha-fechar')?.focus();
+        }
+        function fichaFechar() { fichaAberta = ''; document.getElementById('ficha-modal')?.remove(); fichaFoco?.focus?.(); }
+        document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && fichaAberta) fichaFechar(); });
+        function fichaSugere(q) {
+            const el = document.getElementById('ficha-sug');
+            if (!el) return [];
+            const d = normalizarNumeroCNJ(q);
+            const l = d.length < 4 ? [] : [...fichaIndice().values()].filter(i => i.chave.includes(d)).sort((a, b) => a.chave.indexOf(d) - b.chave.indexOf(d) || a.chave.length - b.chave.length).slice(0, 8);
+            el.innerHTML = l.map(i => `<button type="button" data-n="${escapeAttr(i.numero)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(i.numero)}<br><span class="msub">${escapeHtml(i.classe || 'classe não informada')}</span></button>`).join('') || (d.length >= 4 ? '<p class="msub" style="padding:12px 14px;margin:0">Nenhum processo com esse número no sistema.</p>' : '');
+            return l;
+        }
+        function fichaEnviar(ev) {
+            ev.preventDefault();
+            const q = document.getElementById('ficha-busca').value, l = fichaSugere(q);
+            if (l.length === 1 || normalizarNumeroCNJ(q).length >= 20) fichaAbrir(l[0]?.chave === normalizarNumeroCNJ(q) || l.length === 1 ? l[0].numero : q);
+        }
+
+        // ==================== MESA DE REVISÃO ====================
+        // Uma minuta por vez. Usa as mesmas funções da aba Gabinete para lançar e refazer (gabLancar, gabPedidoExec).
+        // O texto da minuta é lido de <base>/textos/<id> ({p:[{t,c,b,r}]}); sem ele, mostra o resumo do Claude.
+        const mesa = { id: '', filtro: '', busca: '', tipo: {}, adiadas: new Set(), textos: {}, refazer: false, nota: '', retida: '', assin: '' };
+        function mesaServe(p) {
+            return !p.exemplo && p.execStatus === 'concluido' && gabTemMinuta(p) && !gabArquivado(p) && ['minuta', 'assinar'].includes(gabColunaDe(p)) && gabVoltar(p) !== 'refazer' && gabMinutaNoSistema(p)?.m?.status !== 'assinada';
+        }
+        function mesaItens() {
+            const cards = gabDocs().filter(mesaServe).map(p => ({ id: p.id, p, numero: p.numero, classe: p.classe || '', tipo: mesa.tipo[p.id] || gabTipoDe(p) || '', desde: String(p.exec?.concluidoEm || p.atualizadoEm || '').slice(0, 10), quem: 'Claude' }));
+            const doSistema = Object.entries(minutas).filter(([, m]) => m && m.status === 'pendente' && !ehProducaoDoJuiz(m)).map(([id, m]) => ({ id: 'sis:' + id, m, minutaId: id, numero: m.numeroProcesso, classe: fichaIndice().get(normalizarNumeroCNJ(m.numeroProcesso))?.classe || '', tipo: m.tipoMinuta, desde: m.data || '', quem: m.assessorNome || 'Assessoria' }));
+            const vezes = new Map(), todos = [...cards, ...doSistema];
+            todos.forEach(i => { i.chave = normalizarNumeroCNJ(i.numero); vezes.set(i.chave, (vezes.get(i.chave) || 0) + 1); });
+            todos.forEach(i => {
+                i.rep = minutasRepetidas(i.numero, i.p ? { painelId: i.id } : { minutaId: i.minutaId });
+                i.dupla = vezes.get(i.chave) > 1;
+                i.meta = meta2SemJulgamento(i.chave) || (meta2L27.chaves.has(i.chave) && i.tipo === 'Sentença'); i.parado = !!faixaParado(i.chave);
+                i.peso = (mesa.adiadas.has(i.id) ? -10 : 0) + (i.meta ? 2 : 0) + (i.parado ? 1 : 0);
+            });
+            return todos.sort((a, b) => b.peso - a.peso || a.desde.localeCompare(b.desde));
+        }
+        function mesaFiltra(l) {
+            const q = mesa.busca.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+            return l.filter(i => (!mesa.filtro || (mesa.filtro === 'aviso' ? i.rep.length || i.dupla : mesa.filtro === 'meta' ? i.meta || i.parado : i.tipo === mesa.filtro))
+                && (!q || `${i.numero} ${i.classe} ${i.tipo}`.toLowerCase().includes(q) || (qd.length > 3 && i.chave.includes(qd))));
+        }
+        function renderMesa() {
+            const v = document.getElementById('mesa-view');
+            if (!v) return;
+            v.classList.remove('hidden');
+            if (!currentUser?.isJuiz) { v.innerHTML = '<p>Esta tela é exclusiva do juiz.</p>'; return; }
+            if (!document.getElementById('gab-gaveta')) { const g = document.createElement('div'); g.id = 'gab-gaveta'; document.body.appendChild(g); }
+            if (!gabCarregado) { v.innerHTML = `<p class="msub">${gabErroLeitura ? escapeHtml(gabErroLeitura) : 'Carregando as minutas…'}</p>`; return; }
+            const todos = mesaItens(), l = mesaFiltra(todos), resumoAberto = !!document.getElementById('mesa-resumo')?.open;
+            mesa.assin = mesaAssinatura(todos);
+            if (!l.some(i => i.id === mesa.id)) { mesa.id = l[0]?.id || ''; mesa.refazer = false; mesa.retida = ''; }
+            const rolagem = v.querySelector('.mesa-rol')?.scrollTop || 0, a = l.find(i => i.id === mesa.id);
+            const op = (k, r, n) => `<option value="${k}" ${mesa.filtro === k ? 'selected' : ''}>${r} (${n})</option>`;
+            v.innerHTML = `<div class="mesa"><section class="mesa-lista" aria-label="Minutas para revisar">
+                <h2 style="font-size:23px;font-weight:600;margin:0">${todos.length === 1 ? '1 minuta para revisar' : `${todos.length || 'Nenhuma'} minuta${todos.length ? 's' : ''} para revisar`}</h2>
+                <select id="mesa-filtro" class="mcampo" aria-label="Filtrar minutas" onchange="mesa.filtro=this.value;renderMesa()">${op('', 'Todas', todos.length)}${op('aviso', 'Possível repetição', todos.filter(i => i.rep.length || i.dupla).length)}${op('meta', 'Meta 2 e parados', todos.filter(i => i.meta || i.parado).length)}${['Sentença', 'Decisão', 'Despacho'].map(t => op(t, t, todos.filter(i => i.tipo === t).length)).join('')}</select>
+                <input id="mesa-busca" class="mcampo" type="search" aria-label="Buscar na mesa" placeholder="Número ou classe" value="${escapeAttr(mesa.busca)}" oninput="mesaBusca(this)">
+                <div class="mesa-rol">${l.map(i => `<button type="button" class="mesa-item" aria-pressed="${i.id === mesa.id}" data-id="${escapeAttr(i.id)}" onclick="mesaAbrir(this.dataset.id)"><span class="l1"><strong>${escapeHtml(i.tipo || 'Ato')}</strong>${i.rep.length || i.dupla ? '<span class="mtag am">conferir</span>' : i.meta ? '<span class="msub">Meta 2</span>' : i.parado ? '<span class="msub">parado</span>' : ''}</span>${escapeHtml(i.numero)}<br><span class="msub">${escapeHtml(i.classe)}${mesa.adiadas.has(i.id) ? ' · para depois' : ''}</span></button>`).join('') || '<p class="msub">Nenhuma minuta neste filtro.</p>'}</div></section>
+                ${a ? mesaCentro(a) + mesaLado(a) : '<div class="mcartao">Nada para revisar aqui.</div>'}</div>`;
+            v.querySelector('.mesa-rol').scrollTop = rolagem;
+            if (resumoAberto && document.getElementById('mesa-resumo')) document.getElementById('mesa-resumo').open = true;
+            if (a?.p) mesaTexto(a.id);
+        }
+        const mesaAssinatura = l => JSON.stringify(l.map(i => [i.id, i.tipo, i.desde, i.classe, i.rep.map(r => r.id + r.status), i.dupla, i.meta, i.parado, i.p?.exec?.concluidoEm || '', i.p?.prod?.status || '']));
+        // chamada a cada mudança no banco: só redesenha se algo da mesa mudou, para não atrapalhar a leitura
+        function mesaAtualizar(sempre = false) {
+            const muda = mesaAssinatura(mesaItens()) !== mesa.assin;
+            if (!sempre && !muda && gabCarregado && mesa.assin) return;
+            if (muda) delete mesa.textos[mesa.id];
+            const f = document.activeElement;
+            if (f && document.getElementById('mesa-view')?.contains(f) && /^(INPUT|TEXTAREA)$/.test(f.tagName)) return;
+            renderMesa();
+        }
+        function mesaBusca(el) { mesa.busca = el.value; const p = el.selectionStart; renderMesa(); const n = document.getElementById('mesa-busca'); n.focus(); try { n.setSelectionRange(p, p); } catch (e) { /* tipo sem seleção */ } }
+        function mesaAbrir(id) {
+            mesa.id = id; mesa.refazer = false; mesa.nota = ''; mesa.retida = '';
+            delete mesa.textos[id]; // busca de novo: o arquivo pode ter sido editado no Word
+            if (currentView !== 'mesa') { mesa.filtro = ''; mesa.busca = ''; showView('mesa'); } else renderMesa();
+            window.scrollTo({ top: 0 });
+        }
+        function mesaProxima(id) {
+            const l = mesaFiltra(mesaItens()), i = l.findIndex(x => x.id === id);
+            return (l.slice(i + 1).find(x => !mesa.adiadas.has(x.id)) || l.find(x => x.id !== id && !mesa.adiadas.has(x.id)) || l.find(x => x.id !== id))?.id || '';
+        }
+        function mesaCentro(a) {
+            const grava = gravacoesEmCurso?.has?.('mesa') ? 'disabled' : '', cats = a.p ? mesaCats(a) : normalizarCategorias(a.m);
+            const aviso = a.rep.length || a.dupla || mesa.retida ? `<div class="mesa-aviso" role="alert"><strong>Possível minuta repetida.</strong> ${a.rep.length ? `Este processo já tem: ${escapeHtml(repetidaTexto(a.rep))}. ` : ''}${a.dupla ? 'Há mais de uma minuta deste processo na mesa. ' : ''}Confira se esta não trata do mesmo pedido.${mesa.retida ? `<br>O lançamento foi retido (${escapeHtml(mesa.retida)}).<br><button class="mb" onclick="mesaAssinar(true)">É outro ato: lançar mesmo assim</button>` : ''}</div>` : '';
+            return `<div style="display:flex;flex-direction:column;gap:14px">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 18px;align-items:center"><div><h2 style="font-size:21px;font-weight:600;margin:0">${escapeHtml(a.classe || 'Classe não informada')}</h2><span class="msub">${escapeHtml(a.numero)} · ${escapeHtml(a.quem)}, ${a.desde ? formatarDataBrasilia(a.desde) : 'sem data'}</span></div>
+                ${a.p ? `<label class="msub">Ato <select id="mesa-tipo" class="mcampo" onchange="mesa.tipo[mesa.id]=this.value;renderMesa()"><option value="">escolha</option>${['Despacho', 'Decisão', 'Sentença'].map(t => `<option ${a.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : `<strong>${escapeHtml(a.tipo)}</strong>`}</div>
+                ${aviso}
+                <div id="mesa-doc" class="mesa-doc">${a.p ? mesaDocHTML(a.p) : `<p>${escapeHtml(a.m.observacoes || 'A minuta deste processo está no SAJ; o sistema guarda só o registro.')}</p>`}</div>
+                ${mesa.refazer ? `<div class="mcartao"><label for="mesa-nota"><strong>O que o Claude deve mudar?</strong></label><textarea id="mesa-nota" rows="4" class="mcampo" style="width:100%;padding:10px 12px;margin:8px 0" oninput="mesa.nota=this.value">${escapeHtml(mesa.nota)}</textarea><div style="display:flex;flex-wrap:wrap;gap:10px"><button class="mb cheio" onclick="mesaRefazer(false)">Pôr na fila para refazer</button><button class="mb" onclick="mesaRefazer(true)">Pôr na fila e ativar o executor</button><button class="mb" onclick="mesa.refazer=false;renderMesa()">Cancelar</button></div></div>` : ''}
+                <div class="mesa-acoes"><button class="mb cheio" style="flex:2 1 220px" data-gravacao="mesa" ${grava} onclick="mesaAssinar(false)">Assinada no SAJ, próxima</button><button class="mb" style="flex:1 1 110px" onclick="${a.p ? "mesa.refazer=true;renderMesa();document.getElementById('mesa-nota').focus()" : `solicitarCorrecao('${escapeAttr(a.minutaId)}')`}">${a.p ? 'Refazer' : 'Pedir correção'}</button><button class="mb" style="flex:1 1 175px" onclick="mesaAdiar()">Deixar para depois</button></div>
+                <p class="msub" style="margin:0">Será lançada em: ${escapeHtml(cats.map(c => categorias[c]?.nome || c).join(', '))}.</p></div>`;
+        }
+        function mesaDocHTML(p) {
+            const t = mesa.textos[p.id];
+            if (t === undefined) return '<p class="msub">Carregando o texto da minuta…</p>';
+            const res = p.exec?.resumo ? `<div style="white-space:pre-wrap;font:15px/1.55 'IBM Plex Sans',sans-serif">${escapeHtml(p.exec.resumo)}</div>` : '';
+            return t?.p?.length ? (t.em ? `<p class="msub" style="font-family:'IBM Plex Sans',sans-serif;text-align:left">Texto do arquivo como estava em ${new Date(t.em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}. Mudanças feitas no Word entram na próxima rodada do executor.</p>` : '') + t.p.map(x => `<p class="${x.c ? 'c ' : ''}${x.b ? 'b ' : ''}${x.r ? 'r' : ''}">${escapeHtml(x.t)}</p>`).join('') : `<p><strong>O texto desta minuta ainda não está no sistema.</strong> Abra o arquivo no Word. Abaixo, o resumo do Claude.</p>${res}`;
+        }
+        async function mesaTexto(id) {
+            if (mesa.textos[id] !== undefined || !database) return;
+            let t = null;
+            try { t = (await database.ref(`${gabBase()}/textos/${id}`).once('value')).val(); } catch (e) { log('Erro ao ler o texto da minuta', e); }
+            mesa.textos[id] = t;
+            if (mesa.id === id && currentView === 'mesa') mesaAtualizar(true);
+            const el = document.getElementById('mesa-doc'), p = gabDoc(id); // quem digita na busca não tem a tela redesenhada
+            if (el && p && mesa.id === id) el.innerHTML = mesaDocHTML(p);
+        }
+        function mesaLado(a) {
+            const f = fichaDados(a.numero);
+            return `<aside class="mesa-ficha" style="display:flex;flex-direction:column;gap:18px" aria-label="Ficha do processo"><div><h3 style="font-weight:600;margin:0 0 8px">Onde este processo aparece</h3>${fichaListasHTML(f.listas)}</div>
+                ${a.p?.exec?.resumo && mesa.textos[a.id]?.p?.length ? `<details id="mesa-resumo"><summary style="cursor:pointer;font-weight:600;min-height:32px">Resumo e pontos a conferir</summary><div style="white-space:pre-wrap;font-size:14px;overflow-wrap:anywhere">${escapeHtml(a.p.exec.resumo)}</div></details>` : ''}
+                <div><h3 style="font-weight:600;margin:0 0 8px">Linha do tempo</h3>${fichaTempoHTML(f.tempo, 6)}</div>
+                <button class="mb" data-n="${escapeAttr(a.numero)}" onclick="fichaAbrir(this.dataset.n)">Ver a ficha completa</button>
+                ${a.p ? `<button class="mb" onclick="mesaCopiar()">Copiar o texto da minuta</button><button class="mb" onclick="gabAbrir('${escapeAttr(a.id)}')">Abrir na esteira</button>` : ''}</aside>`;
+        }
+        function mesaCats(a) {
+            const base = gabAjustaCats(a.tipo, a.p.prod?.categorias?.length ? a.p.prod.categorias : gabCatsPadrao({ ...a.p, atoGerado: a.tipo }));
+            return [...new Set([...base, ...categoriasPeloProcesso(a.numero, a.tipo)])];
+        }
+        async function mesaAssinar(forcar) {
+            const a = mesaItens().find(i => i.id === mesa.id);
+            if (!a) return;
+            if (!a.tipo) { showNotification('Escolha o ato: despacho, decisão ou sentença.', 'warning'); return; }
+            const prox = mesaProxima(a.id), dup = a.p && !forcar ? duplicidadesPainelIA(a.numero, { painelId: a.id }) : [];
+            if (dup.length) { mesa.retida = textoDuplicidadesPainelIA(dup); renderMesa(); window.scrollTo({ top: 0 }); return; }
+            if (!iniciarGravacao('mesa')) return;
+            try {
+                if (a.m) { atualizarStatus(a.minutaId, 'assinada'); mesa.id = prox; mesa.refazer = false; }
+                else {
+                    const r = await gabLancar(a.id, a.tipo, mesaCats(a), { forcar });
+                    if (r.ok) { showNotification(`${a.tipo} lançada como assinada.`.replace('Despacho lançada como assinada', 'Despacho lançado como assinado'), 'success'); mesa.adiadas.delete(a.id); mesa.id = prox; mesa.retida = ''; mesa.refazer = false; window.scrollTo({ top: 0 }); }
+                    else if (r.aguardando) mesa.retida = r.texto.replace(/^não lançada · /, '');
+                    else showNotification(`Não lançada: ${r.texto}.`, 'error');
+                }
+            } catch (e) { avisarFalhaGravacao(e, 'Não foi possível lançar a minuta'); } finally { encerrarGravacao('mesa'); renderMesa(); }
+        }
+        async function mesaRefazer(ativar) {
+            const p = gabDoc(mesa.id), nota = mesa.nota.trim();
+            if (!p) return;
+            if (!nota) { showNotification('Escreva o que o Claude deve mudar.', 'warning'); document.getElementById('mesa-nota')?.focus(); return; }
+            if (!iniciarGravacao('mesa')) return;
+            try {
+                const agora = new Date().toISOString(), prox = mesaProxima(p.id), form = { ...p, etapa: 'minuta', voltar: 'refazer', voltarNota: nota }, ped = gabPedidoExec(form);
+                ped.exec.comando = gabComandoRefazer(form);
+                await gabRef(p.id).update({ ...ped, ...(p.prod?.status === 'lancar' || p.etapa === 'assinada' ? { etapa: 'minuta', 'prod/status': '' } : {}), voltar: 'refazer', voltarNota: nota, voltarEm: agora, minutaAnterior: p.exec?.arquivo || p.minutaAnterior || '', atualizadoEm: agora });
+                const ativou = ativar ? await gabPedirExecutor() : false;
+                showNotification(ativar ? (ativou ? 'Na fila para refazer. O executor começa em até 5 minutos.' : 'Na fila para refazer. Já havia um pedido ao executor.') : 'Na fila para refazer. O executor só começa quando você o ativar.', 'success');
+                delete mesa.textos[p.id]; delete gab.retidas[p.id];
+                mesa.id = prox; mesa.refazer = false; mesa.nota = '';
+            } catch (e) { avisarFalhaGravacao(e, 'Não foi possível pôr na fila para refazer'); } finally { encerrarGravacao('mesa'); renderMesa(); }
+        }
+        function mesaAdiar() { const id = mesa.id, prox = mesaProxima(id); mesa.adiadas.add(id); mesa.id = prox || id; mesa.refazer = false; mesa.retida = ''; renderMesa(); window.scrollTo({ top: 0 }); }
+        async function copiarRico(html, texto) {
+            try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([texto], { type: 'text/plain' }) })]); }
+            catch (e) { try { await navigator.clipboard.writeText(texto); } catch (e2) { showNotification('O navegador não permitiu copiar.', 'error'); return; } }
+            showNotification('Texto copiado.', 'success');
+        }
+        function mesaCopiar() {
+            const t = mesa.textos[mesa.id];
+            if (!t?.p?.length) { showNotification('O texto desta minuta não está no sistema.', 'warning'); return; }
+            copiarRico(t.p.map(x => `<p style="text-align:${x.c ? 'center' : 'justify'}${x.r ? ';margin-left:4cm' : ''}">${x.b ? '<b>' : ''}${escapeHtml(x.t)}${x.b ? '</b>' : ''}</p>`).join(''), t.p.map(x => x.t).join('\n\n'));
+        }
+
+        // ==================== PLACAR E PREVISÃO DA FILA ====================
+        // Entrada = assinadas no período + variação dos conclusos. "Fluxo diário" = fila com só uma semana de entrada.
+        const PREV_PONTOS = [{ d: '2026-08-31', n: 1470, f: 'painel gerencial' }, { d: '2026-11-06', n: 1514, f: 'filas do SAJ' }, { d: '2026-12-17', n: 883, f: 'painel gerencial' }];
+        const prev = { ritmo: null, entrada: null, semanas: 4 };
+        function assinadasEntre(de, ate) { return Object.values(minutas).filter(m => m && m.status === 'assinada' && (m.data || '') > de && m.data <= ate).length; }
+        function prevDados() {
+            const mapa = new Map(PREV_PONTOS.map(p => [p.d, p]));
+            planoLancamentos().filter(l => l.data && Number(l.conclusos) > 0 && l.data <= getHojeString()).forEach(l => mapa.set(l.data, { d: l.data, n: Number(l.conclusos), f: 'lançado por você' }));
+            const pontos = [...mapa.values()].sort((a, b) => a.d.localeCompare(b.d)), ult = pontos[pontos.length - 1];
+            const antes = pontos.filter(p => diasEntre(p.d, ult.d) >= 28);
+            const ini = antes.sort((a, b) => Math.abs(diasEntre(a.d, ult.d) - 110) - Math.abs(diasEntre(b.d, ult.d) - 110))[0] || pontos[0];
+            const entrada = Math.max(0, Math.round((assinadasEntre(ini.d, ult.d) + ult.n - ini.n) / (diasEntre(ini.d, ult.d) / 7)));
+            const ritmo = Math.round(assinadasEntre(somaDias(ult.d, -7 * prev.semanas), ult.d) / prev.semanas);
+            const med = filasMedida();
+            const e = prev.entrada ?? (med ? med.porSemana : entrada), r = prev.ritmo ?? ritmo, k = r - e;
+            const dias = ult.n <= e ? 0 : k > 0 ? Math.round((ult.n - e) / k * 7) : Infinity;
+            return { pontos, ult, ini, entradaEst: entrada, med, e, r, k, dias, data: dias <= 900 ? somaDias(ult.d, dias) : '' };
+        }
+        const PREV_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+        function prevPartes() {
+            const v = prevDados(), n0 = v.pontos[0].d, metas = PLANO_CONCLUSOS_METAS, fimMeta = metas[metas.length - 1].ate;
+            const fim = v.data && v.data > fimMeta && v.dias < 500 ? somaDias(v.data, 20) : fimMeta, larg = diasEntre(n0, fim), teto = Math.max(...v.pontos.map(p => p.n)) * 1.08;
+            const X = d => diasEntre(n0, d) / larg * 100, Y = n => 100 - Math.min(n, teto) / teto * 100, P = (d, n) => `${X(d).toFixed(2)},${Y(n).toFixed(2)}`;
+            const resto = diasEntre(v.ult.d, fim), noFim = Math.max(0, v.ult.n - v.k * resto / 7);
+            const proj = v.dias <= resto ? [P(v.ult.d, v.ult.n), P(v.data, Math.min(v.e, v.ult.n)), P(fim, Math.min(v.e, v.ult.n))] : [P(v.ult.d, v.ult.n), P(fim, noFim)];
+            const metasF = metas.filter(m => m.ate > v.ult.d), mm = metasF[metasF.length - 1];
+            const [a, m] = v.data ? v.data.split('-') : [];
+            return { v, manchete: v.dias === 0 ? 'A fila já está no fluxo diário' : v.data ? `A fila chega ao fluxo diário em ${PREV_MESES[m - 1]} de ${a}` : 'Nesse ritmo, a fila não chega ao fluxo diário',
+                svg: `<polygon points="${P(n0, 0)} ${v.pontos.map(p => P(p.d, p.n)).join(' ')} ${P(v.ult.d, 0)}" fill="#ff4a1c"/><polygon points="${P(v.ult.d, 0)} ${proj.join(' ')} ${P(fim, 0)}" fill="#ffb7a3"/>${mm ? `<polyline points="${P(v.ult.d, v.ult.n)} ${metasF.map(x => P(x.ate, x.alvo)).join(' ')}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"/>` : ''}`,
+                rot: `<span style="left:10px;top:${Y(v.pontos[0].n) + 12}%;color:#111">${planoNum(v.pontos[0].n)} em ${formatarDataBrasilia(n0).slice(0, 5)}</span><span style="left:calc(${X(v.ult.d)}% + 8px);top:calc(${Y(v.ult.n)}% - 28px)">${planoNum(v.ult.n)} em ${formatarDataBrasilia(v.ult.d).slice(0, 5)}</span>${mm ? `<span class="rot-meta" style="right:${100 - X(mm.ate)}%;top:calc(${Y(mm.alvo)}% - 56px);text-align:right">Meta do plano:<br>${planoNum(mm.alvo)} em ${formatarDataBrasilia(mm.ate).slice(0, 5)}</span>` : ''}` };
+        }
+        function prevMuda(campo, valor) {
+            if (campo === 'semanas') { prev.semanas = Number(valor); prev.ritmo = null; } else if (campo === 'limpa') { prev.ritmo = prev.entrada = null; } else prev[campo] = Number(valor);
+            const x = prevPartes(), por = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+            por('prev-titulo', x.manchete); por('prev-r', x.v.r); por('prev-e', x.v.e); por('prev-data', x.v.data ? formatarDataBrasilia(x.v.data) : 'sem previsão');
+            document.getElementById('prev-svg').innerHTML = x.svg; document.getElementById('prev-rot').innerHTML = x.rot;
+            document.getElementById('prev-in-r').value = x.v.r; document.getElementById('prev-in-e').value = x.v.e;
+        }
+        function prevLancar(ev) {
+            ev.preventDefault();
+            const n = Number(document.getElementById('prev-n').value), data = document.getElementById('prev-d').value;
+            if (!(n > 0) || !data || data > getHojeString()) { showNotification('Informe o número de conclusos e uma data até hoje.', 'warning'); return; }
+            database.ref('planoCgj/lancamentos').push({ data, conclusos: n, lancadoPor: currentUser.nome, lancadoEm: new Date().toISOString() })
+                .then(() => { prev.ritmo = prev.entrada = null; showNotification('Conclusos lançados. A previsão foi refeita.', 'success'); renderDashboard(); }).catch(e => avisarFalhaGravacao(e));
+        }
+        function renderPlacar() {
+            const x = prevPartes(), v = x.v, desde = somaDias(getHojeString(), -30), quem = {};
+            Object.values(minutas).forEach(m => { if (m?.status === 'assinada' && m.data > desde && m.data <= getHojeString()) { const q = ehProducaoDoJuiz(m) ? 'Juiz, com o Claude' : (assessores[m.assessorId]?.nome || m.assessorNome || 'Outros'); quem[q] = (quem[q] || 0) + 1; } });
+            const tot = Object.values(quem).reduce((a, b) => a + b, 0) || 1, anos = meta2L27.lista ? ['2026', '2027'] : ['2026'];
+            const metas = anos.map(a => { const r = getResumoMeta2P(getStatusMeta2P(a), a); return `<div><div style="display:flex;justify-content:space-between"><span>Meta 2 de ${a}, alvo ${r.alvoPct}%</span><strong>${planoNum(r.indicePct).replace('.', ',')}%</strong></div><div class="mbar"><i style="width:${r.indicePct}%"></i><b style="left:${r.alvoPct}%"></b></div><span class="msub">${r.julgadosTotal} julgados de ${r.acervo}; ${r.faltamParaAlvo ? `faltam ${r.faltamParaAlvo}` : 'alvo atingido'}</span></div>`; }).join('');
+            return `<section class="placar"><div class="topo-p"><h2 id="prev-titulo">${x.manchete}</h2><p style="font-size:16px;max-width:720px;margin:0">Último número: ${planoNum(v.ult.n)} conclusos em ${formatarDataBrasilia(v.ult.d)} (${escapeHtml(v.ult.f)}). Desde então foram assinadas ${assinadasEntre(v.ult.d, getHojeString())} minutas.</p></div>
+                <div class="graf"><svg id="prev-svg" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Conclusos até hoje e projeção">${x.svg}</svg><div id="prev-rot">${x.rot}</div></div>
+                <div class="sim"><label>Minutas assinadas por semana: <strong id="prev-r">${v.r}</strong><input id="prev-in-r" type="range" min="50" max="400" value="${v.r}" oninput="prevMuda('ritmo',this.value)"></label>
+                <label>Processos que entram por semana: <strong id="prev-e">${v.e}</strong><input id="prev-in-e" type="range" min="50" max="250" value="${v.e}" oninput="prevMuda('entrada',this.value)"></label>
+                <div>Só o fluxo diário a partir de<big id="prev-data">${v.data ? formatarDataBrasilia(v.data) : 'sem previsão'}</big></div></div></section>
+                <div class="duas" style="--min:400px"><section class="mcartao"><h3>Base da previsão</h3><p style="margin:0 0 10px">${v.med ? `Entrada medida pelas listas do SAJ: ${v.med.porSemana} por semana.` : `Entrada estimada: ${v.entradaEst} por semana, pela diferença entre os conclusos de ${formatarDataBrasilia(v.ini.d)} e ${formatarDataBrasilia(v.ult.d)} e as minutas assinadas no período. <button style="text-decoration:underline;color:var(--acento)" onclick="showView('filas')">Medir com as listas do SAJ</button>`}</p>
+                    <label class="msub">Ritmo pela média das últimas <select id="prev-sem" class="mcampo" onchange="prevMuda('semanas',this.value)">${[4, 6, 13].map(s => `<option value="${s}" ${prev.semanas === s ? 'selected' : ''}>${s} semanas</option>`).join('')}</select></label> <button class="mb" onclick="prevMuda('limpa')">Voltar aos números calculados</button>
+                    <form onsubmit="prevLancar(event)" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:end"><label class="msub">Conclusos no painel<br><input id="prev-n" class="mcampo" type="number" min="1" style="width:120px" required></label><label class="msub">Data<br><input id="prev-d" class="mcampo" type="date" value="${getHojeString()}" max="${getHojeString()}" required></label><button class="mb cheio">Lançar</button></form></section>
+                <section class="mcartao"><h3>Metas do CNJ, pelo controle do sistema</h3><div style="display:flex;flex-direction:column;gap:16px">${metas}</div></section>
+                <section class="mcartao"><h3>Minutas assinadas nos últimos 30 dias</h3><table class="mt"><tbody>${Object.entries(quem).sort((a, b) => b[1] - a[1]).map(([q, n]) => `<tr><td>${escapeHtml(q)}</td><td class="n">${n}</td><td class="n">${(n / tot * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</td></tr>`).join('')}<tr><td><strong>Total</strong></td><td class="n"><strong>${tot}</strong></td><td class="n"></td></tr></tbody></table></section>
+                <section class="mcartao"><h3>Relatório à CGJ</h3><p style="margin:0 0 12px">O primeiro vence em 06/02/2027. O sistema monta o rascunho com os números do dia, e você revisa.</p><button class="mb cheio" onclick="showView('relcgj')">Abrir o rascunho</button></section></div>`;
+        }
+
+        // ==================== COMPARAÇÃO DAS LISTAS DO SAJ ====================
+        // filasSaj/<id> = { fila, posicao, arquivo, total, itens: { chave: data de entrada na fila } }
+        const FILAS_SAJ = ['Todas as filas', 'Despacho', 'Interlocutória', 'Sentença', 'Distribuição automática', 'Ato inicial', 'Diligências', 'Alimentos', 'Embargos', 'Interdição', 'SISBAJUD', 'Urgente', 'Improbidade'];
+        let filasSaj = {}, filasImport = null;
+        const filasUI = { fila: '' };
+        function filasDe(f) { return Object.entries(filasSaj).filter(([, x]) => x?.fila === f && x.itens).map(([id, x]) => ({ id, ...x })).sort((a, b) => a.posicao.localeCompare(b.posicao)); }
+        function filasComparar(a, b) {
+            const A = a.itens, B = b.itens, r = { ficou: [], entrou: [], voltou: [], saiuCom: [], saiuSem: [], passou: [] };
+            const assinou = k => minutasDoProcesso(k).some(m => m.status === 'assinada' && m.data >= a.posicao && m.data <= b.posicao);
+            for (const k in B) (!(k in A) ? r.entrou : B[k] > a.posicao ? r.voltou : r.ficou).push(k);
+            for (const k in A) if (!(k in B)) (assinou(k) ? r.saiuCom : r.saiuSem).push(k);
+            // entrou e saiu entre as duas listas: só dá para ver com todas as filas, pelas minutas assinadas
+            if (a.fila === FILAS_SAJ[0]) new Set(Object.values(minutas).filter(m => m?.status === 'assinada' && m.data > a.posicao && m.data <= b.posicao).map(m => normalizarNumeroCNJ(m.numeroProcesso))).forEach(k => { if (!(k in A) && !(k in B)) r.passou.push(k); });
+            r.dias = diasEntre(a.posicao, b.posicao); r.entrada = r.entrou.length + r.voltou.length + r.passou.length; r.saida = r.saiuCom.length + r.saiuSem.length + r.voltou.length + r.passou.length;
+            r.porSemana = r.dias ? Math.round(r.entrada / r.dias * 7) : 0; r.saidaSemana = r.dias ? Math.round(r.saida / r.dias * 7) : 0;
+            return r;
+        }
+        function filasMedida() { const l = filasDe(FILAS_SAJ[0]); if (l.length < 2) return null; const r = filasComparar(l[l.length - 2], l[l.length - 1]); return r.dias >= 7 ? r : null; }
+        async function filasLer(ev) {
+            const arqs = [...(ev.target.files || [])], itens = {}, erros = [];
+            ev.target.value = '';
+            if (!arqs.length) return;
+            const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+            let ult = 0, semData = 0;
+            for (const arq of arqs) {
+                try {
+                    const wb = XLSX.read(new Uint8Array(await arq.arrayBuffer()), { type: 'array' });
+                    let achou = false;
+                    for (const nome of wb.SheetNames) {
+                        const txt = XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: false, defval: '' }), bru = XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: true, defval: '' });
+                        const c = txt.findIndex(l => l.some(x => norm(x) === 'processo') && l.some(x => ['entrada', 'conclusao'].includes(norm(x))));
+                        if (c < 0) continue;
+                        const cab = txt[c].map(norm), cP = cab.indexOf('processo'), cE = cab.includes('entrada') ? cab.indexOf('entrada') : cab.indexOf('conclusao');
+                        for (let i = c + 1; i < txt.length; i++) {
+                            const n = unidadeNumero(txt[i][cP]);
+                            if (!n) continue;
+                            const k = normalizarNumeroCNJ(n), d = lerDataPlanilha(bru[i][cE], String(txt[i][cE] || '').split(' ')[0]);
+                            if (!d) semData++;
+                            if (!(k in itens) || d > itens[k]) itens[k] = d;
+                            achou = true;
+                        }
+                        if (achou) break;
+                    }
+                    if (!achou) erros.push(arq.name);
+                    ult = Math.max(ult, arq.lastModified || 0);
+                } catch (e) { log('Erro ao ler a lista do SAJ', e); erros.push(arq.name); }
+            }
+            if (erros.length) showNotification(`Não encontrei as colunas Processo e Entrada em: ${erros.join(', ')}.`, 'error');
+            if (!Object.keys(itens).length) return;
+            const nome = norm(arqs[0].name), fila = arqs.length > 1 || nome.includes('conclusos') ? FILAS_SAJ[0] : FILAS_SAJ.slice(1).find(f => nome.includes(norm(f).slice(0, 7))) || 'Despacho';
+            filasImport = { itens, total: Object.keys(itens).length, arquivo: arqs.map(a => a.name).join(', ').slice(0, 200), fila, semData, posicao: new Date(ult || Date.now()).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) };
+            renderFilas();
+        }
+        async function filasGravar() {
+            const i = filasImport, fila = document.getElementById('filas-qual').value, posicao = document.getElementById('filas-pos').value;
+            if (!i || !posicao || posicao > getHojeString()) { showNotification('Informe a data em que a lista foi tirada.', 'warning'); return; }
+            if (!iniciarGravacao('filas')) return;
+            try {
+                const igual = filasDe(fila).find(x => x.posicao === posicao), dado = { fila, posicao, arquivo: i.arquivo, total: i.total, itens: i.itens, enviadoEm: new Date().toISOString(), enviadoPor: currentUser.nome };
+                filasImport = null; filasUI.fila = fila;
+                await (igual ? database.ref('filasSaj/' + igual.id).set(dado) : database.ref('filasSaj').push(dado));
+                showNotification('Lista guardada.', 'success');
+            } catch (e) { filasImport = i; avisarFalhaGravacao(e, 'Não foi possível guardar a lista'); } finally { encerrarGravacao('filas'); renderFilas(); }
+        }
+        function renderFilas() {
+            const v = document.getElementById('filas-view');
+            if (!v) return;
+            v.classList.remove('hidden');
+            if (!currentUser?.isJuiz) { v.innerHTML = '<p>Esta tela é exclusiva do juiz.</p>'; return; }
+            const com = FILAS_SAJ.filter(f => filasDe(f).length);
+            if (!com.includes(filasUI.fila)) filasUI.fila = com.slice().sort((a, b) => filasDe(b).length - filasDe(a).length)[0] || '';
+            const l = filasDe(filasUI.fila), i = filasImport, a = l[l.length - 2], b = l[l.length - 1], r = a && b ? filasComparar(a, b) : null;
+            const rol = (t, ks, ex) => `<details class="mcartao"><summary style="cursor:pointer;font-weight:600;min-height:28px">${t}: ${ks.length}</summary><p class="msub">${ex}</p><div class="mrol" style="max-height:320px;overflow:auto"><table class="mt"><tbody>${ks.slice(0, 200).map(k => { const f = fichaIndice().get(k); const n = f?.numero || k; return `<tr><td><button style="text-decoration:underline;color:var(--acento)" data-n="${escapeAttr(n)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(n)}</button></td><td>${escapeHtml(f?.classe || '')}</td><td class="n">${(b.itens[k] || a.itens[k]) ? formatarDataBrasilia(b.itens[k] || a.itens[k]) : ''}</td></tr>`; }).join('')}</tbody></table>${ks.length > 200 ? `<p class="msub">Mostrando 200 de ${ks.length}.</p>` : ''}</div></details>`;
+            const n90 = r ? Object.values(b.itens).filter(d => d && d < somaDias(b.posicao, -90)).length : 0;
+            const barra = (t, n, cor) => `<div style="display:grid;grid-template-columns:minmax(150px,1fr) 2fr 56px;gap:10px;align-items:center;margin:8px 0"><span>${t}</span><div style="background:var(--linha);height:22px"><div style="height:100%;background:${cor};width:${Math.min(100, n / Math.max(a.total, b.total) * 100)}%"></div></div><strong style="text-align:right">${n}</strong></div>`;
+            v.innerHTML = `<div style="display:flex;flex-direction:column;gap:16px;color:var(--tinta)"><section class="mcartao"><h3>Enviar lista do SAJ</h3><p class="msub" style="margin:0 0 10px">Exporte a fila no SAJ e envie aqui. Para medir a entrada de toda a unidade, selecione os arquivos de todas as filas de uma vez.</p>
+                <input id="filas-arq" type="file" multiple accept=".xlsx,.xls" onchange="filasLer(event)" aria-label="Arquivos da fila">
+                ${i ? `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:14px"><span><strong>${i.total}</strong> processos lidos${i.semData ? `, ${i.semData} sem data de entrada` : ''}</span><label class="msub">Fila<br><select id="filas-qual" class="mcampo">${FILAS_SAJ.map(f => `<option ${f === i.fila ? 'selected' : ''}>${f}</option>`).join('')}</select></label><label class="msub">Tirada em<br><input id="filas-pos" type="date" class="mcampo" value="${i.posicao}" max="${getHojeString()}"></label><button class="mb cheio" data-gravacao="filas" onclick="filasGravar()">Guardar</button><button class="mb" onclick="filasImport=null;renderFilas()">Descartar</button></div>` : ''}</section>
+                ${com.length ? `<label class="msub">Fila <select id="filas-ver" class="mcampo" onchange="filasUI.fila=this.value;renderFilas()">${com.map(f => `<option ${f === filasUI.fila ? 'selected' : ''}>${f}</option>`).join('')}</select></label>` : '<p>Nenhuma lista guardada ainda.</p>'}
+                ${r ? `<section class="mcartao"><h3>${escapeHtml(b.fila)}: ${a.total} em ${formatarDataBrasilia(a.posicao)}, ${b.total} em ${formatarDataBrasilia(b.posicao)}</h3>
+                    ${barra('Ficaram na fila', r.ficou.length, 'var(--tinta)')}${barra('Entraram e continuam', r.entrou.length + r.voltou.length, '#ff4a1c')}${barra('Saíram com minuta assinada', r.saiuCom.length, 'var(--acento)')}${barra('Saíram sem minuta no sistema', r.saiuSem.length, '#8a9aa0')}${r.passou.length ? barra('Entraram e já saíram', r.passou.length, '#ffb7a3') : ''}
+                    <p style="margin:12px 0 0">Entrada ${a.fila === FILAS_SAJ[0] ? 'medida' : 'mínima desta fila'}: <strong>${r.porSemana} por semana</strong>. ${n90} processos da última lista entraram na fila há mais de 90 dias.</p>
+                    <p class="msub" style="margin:6px 0 0">${a.fila === FILAS_SAJ[0] ? 'Inclui os que entraram e saíram entre as duas listas, reconhecidos pela minuta assinada. Quem saiu sem minuta nesse intervalo não aparece.' : 'Quem entrou e saiu entre as duas listas não aparece, e um processo pode ter só mudado de fila. Por isso, esta medida não alimenta a previsão.'}</p></section>
+                    <div class="duas">${rol('Saíram sem minuta no sistema', r.saiuSem, 'Confira: ato lançado fora do sistema, mudança de fila ou ato do Cartório.')}${rol('Ficaram na fila', r.ficou.slice().sort((x, y) => (b.itens[x] || '').localeCompare(b.itens[y] || '')), 'Dos mais antigos para os mais novos.')}${rol('Entraram e continuam', [...r.entrou, ...r.voltou], `${r.voltou.length} já estavam na lista anterior, saíram e voltaram.`)}</div>` : l.length ? `<p class="mcartao">Há só uma lista de “${escapeHtml(filasUI.fila)}” (${l[0].total} processos em ${formatarDataBrasilia(l[0].posicao)}). A comparação aparece quando você enviar a próxima.</p>` : ''}</div>`;
+        }
+
+        // ==================== RASCUNHO DO RELATÓRIO À CGJ ====================
+        // Só usa como indicador oficial o que foi lançado pelo juiz; o que falta sai marcado. Não cita número de processo.
+        const relcgj = { html: '' };
+        function relcgjMontar() {
+            const hoje = getHojeString(), ext = d => { const [a, m, x] = d.split('-'); return `${Number(x)}${Number(x) === 1 ? 'º' : ''} de ${PREV_MESES[m - 1]} de ${a}`; };
+            const falta = [], marca = t => { falta.push(t); return `<mark>[${escapeHtml(t)}]</mark>`; };
+            const registros = [...Object.keys(planoCgj.providencias?.n17?.varreduras || {}), planoCgj.providencias?.n05?.feitoEm].filter(Boolean).sort();
+            const desde = registros.pop() || PLANO_INICIO, primeiro = desde === PLANO_INICIO, r = planoResumo();
+            const ass = planoMinutasAssinadas(m => m.data >= desde && m.data <= hoje), nt = t => ass.filter(m => m.tipoMinuta === t).length;
+            const ORD = ['conclusos', 'paralisados120', 'faixa90', 'iadPct', 'julgadosAcervo', 'suspensos', 'audienciasPend', 'dezAnos', 'meta1Pct', 'meta1Falta', 'meta2Pct', 'meta2Falta', 'devolvidos'];
+            const linhas = ORD.map(k => {
+                const c = PLANO_CAMPOS.find(x => x.k === k), a = planoUltimoValor(k), novo = a && a.data >= PLANO_INICIO;
+                const pct = k.endsWith('Pct'), val = novo ? Number(a[k]) : null;
+                const atual = !novo ? marca('Lançar no Plano CGJ') : pct && val > 0 && val <= 1.5 ? marca(`Conferir ${c.r}: lançado ${planoNum(val, true)}`) : `${planoNum(val, c.dec)} (${formatarDataBrasilia(a.data)})`;
+                return `<tr><td>${escapeHtml(c.r.replace(' (%)', ', em %').replace(' — ', ', '))}</td><td>${PLANO_BASE[k] === undefined ? 'sem base' : planoNum(PLANO_BASE[k], c.dec)}</td><td>${atual}</td></tr>`;
+            }).join('');
+            const provs = PLANO_PROVIDENCIAS.map(p => {
+                const g = planoProgresso(p, r), s = planoSemaforo(p, g), nota = planoCgj.providencias?.[p.id]?.nota;
+                return `<tr><td>${escapeHtml(p.titulo)}</td><td>${escapeHtml(p.resp)}</td><td>${p.prazo ? formatarDataBrasilia(p.prazo) : p.continuo ? 'contínuo' : escapeHtml(p.prazoTxt || '')}</td><td>${/^atrasad/i.test(s.rot) ? marca(`Conferir: ${s.rot.replace('dia(s)', 'dias')}`) : escapeHtml(s.rot)}${nota ? `. ${escapeHtml(nota)}` : ''}</td></tr>`;
+            }).join('');
+            const c = planoUltimoValor('conclusos'), cOk = c && c.data > '2026-12-17', dif = cOk ? PLANO_BASE.conclusos - Number(c.conclusos) : 0, pm = PLANO_CONCLUSOS_METAS.find(m => m.ate >= hoje);
+            const j = julgados.lista ? julgResumo() : null;
+            const html = `<p style="text-align:center"><b>PODER JUDICIÁRIO DO ESTADO DE ALAGOAS<br>2ª VARA CÍVEL DA COMARCA DE PALMEIRA DOS ÍNDIOS</b></p><p style="text-align:center"><b>RELATÓRIO DE ACOMPANHAMENTO DO PLANO DE TRABALHO</b></p>
+                <p>Autos nº: 0000443-86.2026.2.00.0802<br>Objeto: Representação por Excesso de Prazo<br>Período: ${ext(desde)} a ${ext(hoje)}</p><p>Excelentíssimos Senhores Juízes Auxiliares da Corregedoria-Geral da Justiça,</p>
+                <p>DANILO VITAL DE OLIVEIRA, Juiz de Direito titular da 2ª Vara Cível da Comarca de Palmeira dos Índios, apresenta o ${primeiro ? 'primeiro relatório' : 'relatório'} de acompanhamento do plano de trabalho de 21 de dezembro de 2026, com a evolução dos indicadores do relatório de ID 8957993, o número de processos conclusos e o saldo de processos devolvidos pelo Tribunal.</p>
+                ${planoCgj.substituicao?.acolhidoEm ? `<p>A substituição do plano anterior foi acolhida em ${ext(planoCgj.substituicao.acolhidoEm)}.</p>` : `<p>${marca('Conferir: a substituição do plano anterior já foi acolhida?')}</p>`}
+                <h4>1. Evolução dos indicadores</h4><table><tbody><tr><th>Indicador</th><th>Linha de base do plano</th><th>Situação atual</th></tr>${linhas}</tbody></table>
+                <h4>2. Processos conclusos</h4><p>${cOk ? `O plano partiu de 883 processos conclusos, em 17 de dezembro de 2026. Em ${ext(c.data)}, eram ${planoNum(c.conclusos)}, ${dif > 0 ? `redução de ${planoNum(dif)} processos` : dif < 0 ? `aumento de ${planoNum(-dif)} processos` : 'sem variação'}.` : `O plano partiu de 883 processos conclusos, em 17 de dezembro de 2026. ${marca('Lançar o número atual de conclusos')}.`}${pm ? ` A próxima meta é de até ${pm.alvo} conclusos em ${ext(pm.ate)}.` : ''}</p>
+                <p>Segundo o controle interno da unidade, foram assinados no período ${planoNum(ass.length)} atos: ${planoNum(nt('Sentença'))} sentenças, ${planoNum(nt('Decisão'))} decisões e ${planoNum(nt('Despacho'))} despachos.</p>
+                <h4>3. Processos sem movimentação</h4><p>Da lista da Corregedoria carregada no controle interno, restam pendentes ${r.pendentes120} dos ${r.par.length} processos com 120 dias ou mais sem movimentação: ${r.gab.total - r.gab.resolvidos} no Gabinete, ${r.cart.total - r.cart.resolvidos} no Cartório e ${r.sem.total - r.sem.resolvidos} sem localização. ${marca('Conferir com o painel do TJAL, que é a fonte oficial')}</p>
+                <h4>4. Metas 1 e 2</h4><p>Desde ${ext(desde)}, foram assinadas ${planoNum(nt('Sentença'))} sentenças${primeiro ? `, ${r.m2Plano ? `das quais ${r.m2Plano} em processos` : 'nenhuma em processo'} da Meta 2` : ''}. O percentual oficial de cada meta consta do item 1.</p>
+                ${j ? `<h4>5. Processos julgados a baixar</h4><p>Da relação nominal extraída do e-SAJ, com ${planoNum(j.total)} processos, ${j.baixados ? planoNum(j.baixados) : 'nenhum'} já ${j.baixados > 1 ? 'foram baixados' : 'foi baixado'} e ${j.conferidos ? planoNum(j.conferidos) : 'nenhum'} ${j.conferidos > 1 ? 'foram conferidos e aguardam' : 'foi conferido e aguarda'} a baixa.</p>` : ''}
+                <h4>${j ? 6 : 5}. Cumprimento do cronograma</h4><table><tbody><tr><th>Providência</th><th>Responsável</th><th>Prazo</th><th>Situação</th></tr>${provs}</tbody></table>
+                <h4>${j ? 7 : 6}. Conclusão</h4><p>Ante o exposto, apresento o relatório do período e coloco-me à disposição de Vossas Excelências para os esclarecimentos que se fizerem necessários.</p>
+                <p style="text-align:right">Palmeira dos Índios/AL, ${ext(hoje)}.</p><p style="text-align:center"><b>DANILO VITAL DE OLIVEIRA</b><br>Juiz de Direito</p>`;
+            return html;
+        }
+        function renderRelCgj(refazer) {
+            const v = document.getElementById('relcgj-view');
+            if (!v) return;
+            v.classList.remove('hidden');
+            if (!currentUser?.isJuiz) { v.innerHTML = '<p>Esta tela é exclusiva do juiz.</p>'; return; }
+            if (refazer || !relcgj.html) relcgj.html = relcgjMontar();
+            v.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px;color:var(--tinta)"><div class="mcartao"><p style="margin:0 0 12px"><strong id="relcgj-faltam"></strong> Você pode corrigir o texto direto na página. As correções ficam só nesta tela: baixe o arquivo antes de sair do sistema.</p>
+                <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="mb cheio" onclick="relcgjBaixar()">Baixar para o Word</button><button class="mb" onclick="copiarRico(relcgj.html,document.getElementById('relcgj-doc').innerText)">Copiar</button><button class="mb" onclick="if(confirm('Refazer com os números de hoje? As correções feitas aqui serão perdidas.'))renderRelCgj(true)">Refazer com os números de hoje</button><button class="mb" onclick="showView('planocgj')">Lançar indicadores</button></div></div>
+                <div id="relcgj-doc" class="rel-doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Texto do relatório" oninput="relcgj.html=this.innerHTML;relcgjFaltam()">${relcgj.html}</div></div>`;
+            relcgjFaltam();
+        }
+        function relcgjFaltam() { const n = document.querySelectorAll('#relcgj-doc mark').length, el = document.getElementById('relcgj-faltam'); if (el) el.textContent = n ? `Há ${n} ponto${n > 1 ? 's' : ''} em amarelo a lançar ou conferir.` : 'Nenhum ponto pendente.'; return n; }
+        function relcgjBaixar() {
+            const doc = `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>@page{size:A4;margin:3cm 2cm 2cm 3cm}body{font:12pt 'Times New Roman'}p{text-align:justify;line-height:150%}h4{font-size:12pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #777;padding:4pt;font-size:11pt;text-align:left}mark{background:yellow}</style></head><body>${relcgj.html}</body></html>`;
+            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff', doc], { type: 'application/msword' })); a.download = `Relatório à CGJ - rascunho (${getHojeString().split('-').reverse().join('-')}).doc`; a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        }
+
         // ==================== LANÇAMENTO DAS MINUTAS DA ESTEIRA (aba Gabinete) ====================
         // 17/11/2026: a tela "Painel IA" (ponte de copiar/colar com o antigo Painel do Gabinete, artifact
         // do claude.ai) foi retirada a pedido do juiz. Ficam aqui o snapshot (lido pelo dashboard de
@@ -9649,6 +10204,7 @@
                 gabErroLeitura = '';
                 for (const id of [...gab.sel]) if (!gabProcessos[id]) gab.sel.delete(id);
                 gabAtualizar();
+                if (currentView === 'mesa') mesaAtualizar();
                 gabRedesenharListas();
                 gabAgendarConciliacao();
                 // minuta que ficou pronta, foi refeita ou lançada muda os números do painel geral e do snapshot
@@ -9661,6 +10217,7 @@
             }, (error) => {
                 gabErroLeitura = descreverErroGravacao(error);
                 log('Erro ao ler gabinete/processos', error);
+                if (currentView === 'mesa') mesaAtualizar();
                 gabAtualizar();
             });
             database.ref(`${gabBase()}/sistema`).on('value', (snapshot) => {
@@ -10357,6 +10914,8 @@
             if (!r.ok) { showNotification(`Número inválido (${r.motivo}).`, 'warning'); return; }
             const num = r.formatado, chave = normalizarNumeroCNJ(num);
             const trava = 'gab-minutar-' + chave;
+            const rep = minutasRepetidas(num);
+            if (rep.length && !confirm(`Atenção: ${num} já tem ${repetidaTexto(rep)}.\n\nPôr na fila mesmo assim?`)) return;
             if (!iniciarGravacao(trava)) return;
             try {
                 const cards = gabCardsDoNumero(num);
@@ -11460,11 +12019,12 @@
                 const rodando = mesmos.find(p => p.execStatus === 'executando');
                 const reusa = rodando ? null : mesmos.find(gabReaproveitavel);
                 const nota = !mesmos.length ? '' : reusa ? 'já no painel: baixa de novo e reanalisa' : 'já lançado antes: card novo, baixa de novo e reanalisa';
-                gab.loteItens.push({ numero, problema: !r.ok ? r.motivo : rodando ? 'em execução agora: fica de fora' : '', reusa: reusa ? reusa.id : '', reanalise: !!mesmos.length, nota });
+                const repetidas = r.ok ? minutasRepetidas(numero) : [];
+                gab.loteItens.push({ numero, rep: repetidas.length ? 'confira, já tem ' + repetidaTexto(repetidas) : '', problema: !r.ok ? r.motivo : rodando ? 'em execução agora: fica de fora' : '', reusa: reusa ? reusa.id : '', reanalise: !!mesmos.length, nota });
             }
             const validos = gab.loteItens.filter(i => !i.problema);
             const previa = document.getElementById('gab-lote-previa');
-            if (previa) previa.innerHTML = gab.loteItens.map(i => `<li class="flex justify-between gap-2 text-sm"><span class="font-mono">${escapeHtml(i.numero)}</span><span class="${i.problema ? 'text-red-600' : i.reanalise ? 'text-amber-700' : 'text-green-700'}">${escapeHtml(i.problema || i.nota || 'ok')}</span></li>`).join('');
+            if (previa) previa.innerHTML = gab.loteItens.map(i => `<li class="flex justify-between gap-2 text-sm"><span class="font-mono">${escapeHtml(i.numero)}</span><span class="${i.problema ? 'text-red-600' : i.reanalise || i.rep ? 'text-amber-700' : 'text-green-700'}">${escapeHtml(i.problema || [i.rep, i.nota].filter(Boolean).join('; ') || 'ok')}</span></li>`).join('');
             const resumo = document.getElementById('gab-lote-resumo');
             const nRe = validos.filter(i => i.reanalise).length;
             if (resumo) resumo.textContent = gab.loteItens.length ? `${gabPlural(gab.loteItens.length, 'número encontrado', 'números encontrados')} · ${validos.length} ${validos.length === 1 ? 'vai' : 'vão'} para o lote${nRe ? ` (${nRe} já ${nRe === 1 ? 'constava' : 'constavam'} do painel: ${nRe === 1 ? 'será baixado e reanalisado' : 'serão baixados e reanalisados'} do zero)` : ''}` : 'Nenhum número encontrado ainda.';
@@ -12114,6 +12674,7 @@
                 julgados = { lista: v.lista || null, marcas: v.marcas || {} };
                 julgLido = true;
                 if (currentView === 'planocgj') renderPlanoCgj();
+                if (currentView === 'mesa') mesaAtualizar();
             }, (e) => log('Erro ao ler julgadosBaixa', e));
         }
 
@@ -12817,6 +13378,8 @@
 
                     // aba Gabinete: situação no sistema de cada processo da esteira
                     if (currentView === 'gabinete') gabAtualizar();
+                    if (currentView === 'mesa') mesaAtualizar();
+                    if (currentView === 'filas') renderFilas();
                     gabAgendarConciliacao();
 
                     // integração automática com o gabinete (apenas na sessão do juiz)
@@ -12835,6 +13398,9 @@
 
                 // Acervo da unidade (planilha do e-SAJ): o 180 usa a movimentação posterior à lista
                 unidadeGarantir();
+                // ficha do processo, placar e relatório usam estas listas em qualquer tela
+                julgGarantir();
+                meta2Garantir();
 
                 // Plano de trabalho da Corregedoria (aba Plano CGJ)
                 database.ref('planoCgj').on('value', (snapshot) => {
@@ -12846,6 +13412,13 @@
                     if (currentView === 'gabinete') gabAtualizar();
                     agendarSnapshotPainel();
                 });
+
+                // Listas da fila de conclusos tiradas do SAJ (aba Filas do SAJ)
+                if (currentUser?.isJuiz) database.ref('filasSaj').on('value', (snapshot) => {
+                    filasSaj = snapshot.val() || {};
+                    if (currentView === 'filas') renderFilas();
+                    if (currentView === 'dashboard') renderDashboard();
+                }, (error) => log('Erro ao ler filasSaj', error));
 
                 // Listener dos contadores manuais das metas do magistrado
                 database.ref('metasJuizDiario').on('value', (snapshot) => {
@@ -13247,6 +13820,10 @@
                 
                 const metaTotal = 24;
 
+                // Juiz: o placar vem primeiro e o painel do dia fica recolhido logo abaixo
+                const painelAberto = !!document.getElementById('painel-antigo')?.open;
+                if (currentUser.isJuiz) content = '<div style="display:flex;flex-direction:column;gap:16px">' + renderPlacar() + `</div><details id="painel-antigo" class="mcartao" ${painelAberto ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;min-height:32px">Metas do dia, assessores e painéis de acompanhamento</summary><div class="space-y-6" style="margin-top:14px">` + content;
+
                 // Faixa de indicadores
                 content += renderKpiStrip(minutasParaMeta, metaTotal, minutasAlemMeta, totalMinutasHoje);
 
@@ -13268,6 +13845,7 @@
 
                 // Painéis de acompanhamento (visíveis para todos)
                 content += renderPaineisAcompanhamento();
+                if (currentUser.isJuiz) content += '</div></details>';
 
                 dashboard.innerHTML = content;
                 dashboard.classList.remove('hidden');
