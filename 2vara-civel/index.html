@@ -9534,7 +9534,7 @@
         // ==================== MESA DE REVISÃO ====================
         // Uma minuta por vez. Usa as mesmas funções da aba Gabinete para lançar e refazer (gabLancar, gabPedidoExec).
         // O texto da minuta é lido de <base>/textos/<id> ({p:[{t,c,b,r}]}); sem ele, mostra o resumo do Claude.
-        const mesa = { id: '', grupo: 'revisar', filtro: '', busca: '', tipo: {}, adiadas: new Set(), textos: {}, refazer: false, nota: '', retida: '', assin: '' };
+        const mesa = { id: '', grupo: 'revisar', filtro: '', busca: '', tipo: {}, adiadas: new Set(), textos: {}, refazer: false, nota: '', retida: '', retidaAprovar: false, assin: '' };
         function mesaServe(p) {
             return !p.exemplo && p.execStatus === 'concluido' && gabTemMinuta(p) && !gabArquivado(p) && ['minuta', 'assinar'].includes(gabColunaDe(p)) && gabVoltar(p) !== 'refazer' && gabMinutaNoSistema(p)?.m?.status !== 'assinada';
         }
@@ -9617,14 +9617,14 @@
         }
         function mesaCentro(a) {
             const grava = gravacoesEmCurso?.has?.('mesa') ? 'disabled' : '', cats = a.p ? mesaCats(a) : normalizarCategorias(a.m);
-            const aviso = a.rep.length || a.dupla || mesa.retida ? `<div class="mesa-aviso" role="alert"><strong>Possível minuta repetida.</strong> ${a.rep.length ? `Este processo já tem: ${escapeHtml(repetidaTexto(a.rep))}. ` : ''}${a.dupla ? 'Há mais de uma minuta deste processo na mesa. ' : ''}Confira se esta não trata do mesmo pedido.${mesa.retida ? `<br>O lançamento foi retido (${escapeHtml(mesa.retida)}).<br><button class="mb" onclick="mesaAssinar(true)">É outro ato: lançar mesmo assim</button>` : ''}</div>` : '';
+            const aviso = a.rep.length || a.dupla || mesa.retida ? `<div class="mesa-aviso" role="alert"><strong>Possível minuta repetida.</strong> ${a.rep.length ? `Este processo já tem: ${escapeHtml(repetidaTexto(a.rep))}. ` : ''}${a.dupla ? 'Há mais de uma minuta deste processo na mesa. ' : ''}Confira se esta não trata do mesmo pedido.${mesa.retida ? `<br>${mesa.retidaAprovar ? 'A aprovação foi retida' : 'O lançamento foi retido'} (${escapeHtml(mesa.retida)}).<br><button class="mb" onclick="${mesa.retidaAprovar ? 'mesaAprovar(true)' : 'mesaAssinar(true)'}">É outro ato: ${mesa.retidaAprovar ? 'aprovar' : 'lançar'} mesmo assim</button>` : ''}</div>` : '';
             return `<div style="display:flex;flex-direction:column;gap:14px">
                 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 18px;align-items:center"><div><h2 style="font-size:21px;font-weight:600;margin:0">${escapeHtml(a.classe || 'Classe não informada')}</h2><span class="msub">${escapeHtml(a.numero)} · ${escapeHtml(a.quem)}, ${a.desde ? formatarDataBrasilia(a.desde) : 'sem data'}${a.aprovada ? ` · aprovada por você${/^\d{4}-/.test(a.aprovada) ? ' em ' + (a.aprovada.length > 10 ? new Date(a.aprovada).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : formatarDataBrasilia(a.aprovada)) : ''}` : ''}</span></div>
                 ${a.p ? `<label class="msub">Ato <select id="mesa-tipo" class="mcampo" onchange="mesa.tipo[mesa.id]=this.value;renderMesa()"><option value="">escolha</option>${['Despacho', 'Decisão', 'Sentença'].map(t => `<option ${a.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : `<strong>${escapeHtml(a.tipo)}</strong>`}</div>
                 ${aviso}
                 <div id="mesa-doc" class="mesa-doc">${a.p ? mesaDocHTML(a.p) : `<p>${escapeHtml(a.m.observacoes || 'A minuta deste processo está no SAJ; o sistema guarda só o registro.')}</p>`}</div>
                 ${mesa.refazer ? `<div class="mcartao"><label for="mesa-nota"><strong>O que o Claude deve mudar?</strong></label><textarea id="mesa-nota" rows="4" class="mcampo" style="width:100%;padding:10px 12px;margin:8px 0" oninput="mesa.nota=this.value">${escapeHtml(mesa.nota)}</textarea><div style="display:flex;flex-wrap:wrap;gap:10px"><button class="mb cheio" onclick="mesaRefazer(false)">Pôr na fila para refazer</button><button class="mb" onclick="mesaRefazer(true)">Pôr na fila e ativar o executor</button><button class="mb" onclick="mesa.refazer=false;renderMesa()">Cancelar</button></div></div>` : ''}
-                <div class="mesa-acoes"><button class="mb cheio" style="flex:2 1 220px" data-gravacao="mesa" ${grava} onclick="mesaAssinar(false)">Assinada no SAJ, próxima</button><button class="mb" style="flex:1 1 110px" onclick="${a.p ? "mesa.refazer=true;renderMesa();document.getElementById('mesa-nota').focus()" : `solicitarCorrecao('${escapeAttr(a.minutaId)}')`}">${a.p ? 'Refazer' : 'Pedir correção'}</button><button class="mb" style="flex:1 1 175px" onclick="mesaAdiar()">Deixar para depois</button></div>
+                <div class="mesa-acoes"><button class="mb cheio" style="flex:2 1 220px" data-gravacao="mesa" ${grava} onclick="mesaAssinar(false)">Assinada no SAJ, próxima</button>${a.p && !a.aprovada ? `<button class="mb" style="flex:1 1 220px" data-gravacao="mesa" ${grava} onclick="mesaAprovar(false)">Aprovar, assinar depois</button>` : ''}<button class="mb" style="flex:1 1 110px" onclick="${a.p ? "mesa.refazer=true;renderMesa();document.getElementById('mesa-nota').focus()" : `solicitarCorrecao('${escapeAttr(a.minutaId)}')`}">${a.p ? 'Refazer' : 'Pedir correção'}</button><button class="mb" style="flex:1 1 175px" onclick="mesaAdiar()">Deixar para depois</button></div>
                 <p class="msub" style="margin:0">Será lançada em: ${escapeHtml(cats.map(c => categorias[c]?.nome || c).join(', '))}.</p></div>`;
         }
         function mesaDocHTML(p) {
@@ -9659,17 +9659,32 @@
             if (!a) return;
             if (!a.tipo) { showNotification('Escolha o ato: despacho, decisão ou sentença.', 'warning'); return; }
             const prox = mesaProxima(a.id), dup = a.p && !forcar ? duplicidadesPainelIA(a.numero, { painelId: a.id }) : [];
-            if (dup.length) { mesa.retida = textoDuplicidadesPainelIA(dup); renderMesa(); window.scrollTo({ top: 0 }); return; }
+            if (dup.length) { mesa.retidaAprovar = false; mesa.retida = textoDuplicidadesPainelIA(dup); renderMesa(); window.scrollTo({ top: 0 }); return; }
             if (!iniciarGravacao('mesa')) return;
             try {
                 if (a.m) { atualizarStatus(a.minutaId, 'assinada'); mesa.id = prox; mesa.refazer = false; }
                 else {
                     const r = await gabLancar(a.id, a.tipo, mesaCats(a), { forcar });
                     if (r.ok) { showNotification(`${a.tipo} lançada como assinada.`.replace('Despacho lançada como assinada', 'Despacho lançado como assinado'), 'success'); mesa.adiadas.delete(a.id); mesa.id = prox; mesa.retida = ''; mesa.refazer = false; window.scrollTo({ top: 0 }); }
-                    else if (r.aguardando) mesa.retida = r.texto.replace(/^não lançada · /, '');
+                    else if (r.aguardando) { mesa.retidaAprovar = false; mesa.retida = r.texto.replace(/^não lançada · /, ''); }
                     else showNotification(`Não lançada: ${r.texto}.`, 'error');
                 }
             } catch (e) { avisarFalhaGravacao(e, 'Não foi possível lançar a minuta'); } finally { encerrarGravacao('mesa'); renderMesa(); }
+        }
+        // o mesmo registro do "Aprovar para revisão" da esteira: a minuta passa ao grupo Aprovadas
+        async function mesaAprovar(forcar) {
+            const a = mesaItens().find(i => i.id === mesa.id);
+            if (!a?.p || a.aprovada) return;
+            if (!a.tipo) { showNotification('Escolha o ato: despacho, decisão ou sentença.', 'warning'); return; }
+            const prox = mesaProxima(a.id);
+            if (!iniciarGravacao('mesa')) return;
+            try {
+                const r = await gabAprovar(a.id, a.tipo, mesaCats(a), { forcar });
+                if (r.ok) { showNotification('Aprovada. Está em Aprovadas, à espera da assinatura no SAJ.', 'success'); mesa.adiadas.delete(a.id); mesa.id = prox; mesa.retida = ''; mesa.refazer = false; }
+                else if (r.aguardando) { mesa.retidaAprovar = true; mesa.retida = r.texto.replace(/^não registrada · /, ''); }
+                else showNotification(`Não aprovada: ${r.texto}.`, 'error');
+                window.scrollTo({ top: 0 });
+            } catch (e) { avisarFalhaGravacao(e, 'Não foi possível aprovar a minuta'); } finally { encerrarGravacao('mesa'); renderMesa(); }
         }
         async function mesaRefazer(ativar) {
             const p = gabDoc(mesa.id), nota = mesa.nota.trim();
