@@ -363,6 +363,10 @@
         .mesa{ display:grid; grid-template-columns:280px minmax(0,1fr) 270px; gap:20px; align-items:start; color:var(--tinta); }
         .mesa>*{ min-width:0; }
         .mesa-lista{ position:sticky; top:calc(76px + var(--faixa,0px)); max-height:calc(100vh - 96px - var(--faixa,0px)); display:flex; flex-direction:column; gap:10px; }
+        .mesa-abas{ display:flex; flex:none; border:1px solid var(--acento); border-radius:8px; overflow:hidden; }
+        .mesa-abas button{ flex:1 1 0; min-height:44px; border:0; padding:4px 6px; background:var(--cartao); color:var(--acento); font-size:14px; cursor:pointer; }
+        .mesa-abas button[aria-pressed=true]{ background:var(--acento); color:#fff; }
+        .mesa-abas button:focus-visible{ outline:3px solid #e08a00; outline-offset:-3px; }
         .mesa-rol{ overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
         .mesa-item{ text-align:left; padding:10px 12px; border:0; border-radius:8px; background:none; color:var(--tinta); cursor:pointer; font-size:14px; line-height:1.4; }
         .mesa-item[aria-pressed=true]{ background:var(--cartao); box-shadow:0 0 0 1px var(--linha); }
@@ -9530,12 +9534,20 @@
         // ==================== MESA DE REVISÃO ====================
         // Uma minuta por vez. Usa as mesmas funções da aba Gabinete para lançar e refazer (gabLancar, gabPedidoExec).
         // O texto da minuta é lido de <base>/textos/<id> ({p:[{t,c,b,r}]}); sem ele, mostra o resumo do Claude.
-        const mesa = { id: '', filtro: '', busca: '', tipo: {}, adiadas: new Set(), textos: {}, refazer: false, nota: '', retida: '', assin: '' };
+        const mesa = { id: '', grupo: 'revisar', filtro: '', busca: '', tipo: {}, adiadas: new Set(), textos: {}, refazer: false, nota: '', retida: '', assin: '' };
         function mesaServe(p) {
             return !p.exemplo && p.execStatus === 'concluido' && gabTemMinuta(p) && !gabArquivado(p) && ['minuta', 'assinar'].includes(gabColunaDe(p)) && gabVoltar(p) !== 'refazer' && gabMinutaNoSistema(p)?.m?.status !== 'assinada';
         }
+        // Aprovada pelo juiz ("Aprovar para revisão" ou etapa Revisada): só falta assinar no SAJ e lançar.
+        // Se o Claude refez a minuta depois da aprovação, ela volta para a revisão.
+        function mesaAprovadaEm(p) {
+            const m = gabMinutaNoSistema(p)?.m, em = p.prod?.solicitadoEm || '';
+            const aprovada = m ? m.status === 'pendente' && m.assessorId === PAINEL_IA_ASSESSOR_ID : p.prod?.status === 'aprovada';
+            if (aprovada) return em && String(p.exec?.concluidoEm || '') > em ? '' : em || String(m?.data || p.atualizadoEm || 'sim');
+            return !m && p.etapa === 'revisada' ? String(p.atualizadoEm || 'sim') : '';
+        }
         function mesaItens() {
-            const cards = gabDocs().filter(mesaServe).map(p => ({ id: p.id, p, numero: p.numero, classe: p.classe || '', tipo: mesa.tipo[p.id] || gabTipoDe(p) || '', desde: String(p.exec?.concluidoEm || p.atualizadoEm || '').slice(0, 10), quem: 'Claude' }));
+            const cards = gabDocs().filter(mesaServe).map(p => ({ id: p.id, p, numero: p.numero, classe: p.classe || '', tipo: mesa.tipo[p.id] || gabTipoDe(p) || '', desde: String(p.exec?.concluidoEm || p.atualizadoEm || '').slice(0, 10), quem: 'Claude', aprovada: mesaAprovadaEm(p) }));
             const doSistema = Object.entries(minutas).filter(([, m]) => m && m.status === 'pendente' && !ehProducaoDoJuiz(m)).map(([id, m]) => ({ id: 'sis:' + id, m, minutaId: id, numero: m.numeroProcesso, classe: fichaIndice().get(normalizarNumeroCNJ(m.numeroProcesso))?.classe || '', tipo: m.tipoMinuta, desde: m.data || '', quem: m.assessorNome || 'Assessoria' }));
             const vezes = new Map(), todos = [...cards, ...doSistema];
             todos.forEach(i => { i.chave = normalizarNumeroCNJ(i.numero); vezes.set(i.chave, (vezes.get(i.chave) || 0) + 1); });
@@ -9547,9 +9559,10 @@
             });
             return todos.sort((a, b) => b.peso - a.peso || a.desde.localeCompare(b.desde));
         }
-        function mesaFiltra(l) {
+        const mesaDoGrupo = (l, g = mesa.grupo) => l.filter(i => !!i.aprovada === (g === 'aprovadas'));
+        function mesaFiltra(l, g = mesa.grupo) {
             const q = mesa.busca.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-            return l.filter(i => (!mesa.filtro || (mesa.filtro === 'aviso' ? i.rep.length || i.dupla : mesa.filtro === 'meta' ? i.meta || i.parado : i.tipo === mesa.filtro))
+            return mesaDoGrupo(l, g).filter(i => (!mesa.filtro || (mesa.filtro === 'aviso' ? i.rep.length || i.dupla : mesa.filtro === 'meta' ? i.meta || i.parado : i.tipo === mesa.filtro))
                 && (!q || `${i.numero} ${i.classe} ${i.tipo}`.toLowerCase().includes(q) || (qd.length > 3 && i.chave.includes(qd))));
         }
         function renderMesa() {
@@ -9559,22 +9572,25 @@
             if (!currentUser?.isJuiz) { v.innerHTML = '<p>Esta tela é exclusiva do juiz.</p>'; return; }
             if (!document.getElementById('gab-gaveta')) { const g = document.createElement('div'); g.id = 'gab-gaveta'; document.body.appendChild(g); }
             if (!gabCarregado) { v.innerHTML = `<p class="msub">${gabErroLeitura ? escapeHtml(gabErroLeitura) : 'Carregando as minutas…'}</p>`; return; }
-            const todos = mesaItens(), l = mesaFiltra(todos), resumoAberto = !!document.getElementById('mesa-resumo')?.open;
-            mesa.assin = mesaAssinatura(todos);
+            const itens = mesaItens(), todos = mesaDoGrupo(itens), l = mesaFiltra(itens), resumoAberto = !!document.getElementById('mesa-resumo')?.open;
+            const apr = mesa.grupo === 'aprovadas', outro = apr ? 'revisar' : 'aprovadas', noOutro = mesa.busca.trim() && !l.length ? mesaFiltra(itens, outro).length : 0;
+            const aba = (g, r) => `<button type="button" aria-pressed="${mesa.grupo === g}" onclick="mesaGrupo('${g}')">${r} <strong>${mesaDoGrupo(itens, g).length}</strong></button>`;
+            mesa.assin = mesaAssinatura(itens);
             if (!l.some(i => i.id === mesa.id)) { mesa.id = l[0]?.id || ''; mesa.refazer = false; mesa.retida = ''; }
             const rolagem = v.querySelector('.mesa-rol')?.scrollTop || 0, a = l.find(i => i.id === mesa.id);
             const op = (k, r, n) => `<option value="${k}" ${mesa.filtro === k ? 'selected' : ''}>${r} (${n})</option>`;
-            v.innerHTML = `<div class="mesa"><section class="mesa-lista" aria-label="Minutas para revisar">
-                <h2 style="font-size:23px;font-weight:600;margin:0">${todos.length === 1 ? '1 minuta para revisar' : `${todos.length || 'Nenhuma'} minuta${todos.length ? 's' : ''} para revisar`}</h2>
+            v.innerHTML = `<div class="mesa"><section class="mesa-lista" aria-label="Minutas da mesa">
+                <div class="mesa-abas" role="group" aria-label="Situação das minutas">${aba('revisar', 'Para revisar')}${aba('aprovadas', 'Aprovadas')}</div>
+                <p class="msub" style="margin:0">${apr ? 'Já revisadas por você. Falta assinar no SAJ e lançar.' : 'Ainda sem a sua aprovação.'}</p>
                 <select id="mesa-filtro" class="mcampo" aria-label="Filtrar minutas" onchange="mesa.filtro=this.value;renderMesa()">${op('', 'Todas', todos.length)}${op('aviso', 'Possível repetição', todos.filter(i => i.rep.length || i.dupla).length)}${op('meta', 'Meta 2 e parados', todos.filter(i => i.meta || i.parado).length)}${['Sentença', 'Decisão', 'Despacho'].map(t => op(t, t, todos.filter(i => i.tipo === t).length)).join('')}</select>
                 <input id="mesa-busca" class="mcampo" type="search" aria-label="Buscar na mesa" placeholder="Número ou classe" value="${escapeAttr(mesa.busca)}" oninput="mesaBusca(this)">
-                <div class="mesa-rol">${l.map(i => `<button type="button" class="mesa-item" aria-pressed="${i.id === mesa.id}" data-id="${escapeAttr(i.id)}" onclick="mesaAbrir(this.dataset.id)"><span class="l1"><strong>${escapeHtml(i.tipo || 'Ato')}</strong>${i.rep.length || i.dupla ? '<span class="mtag am">conferir</span>' : i.meta ? '<span class="msub">Meta 2</span>' : i.parado ? '<span class="msub">parado</span>' : ''}</span>${escapeHtml(i.numero)}<br><span class="msub">${escapeHtml(i.classe)}${mesa.adiadas.has(i.id) ? ' · para depois' : ''}</span></button>`).join('') || '<p class="msub">Nenhuma minuta neste filtro.</p>'}</div></section>
-                ${a ? mesaCentro(a) + mesaLado(a) : '<div class="mcartao">Nada para revisar aqui.</div>'}</div>`;
+                <div class="mesa-rol">${l.map(i => `<button type="button" class="mesa-item" aria-pressed="${i.id === mesa.id}" data-id="${escapeAttr(i.id)}" onclick="mesaAbrir(this.dataset.id)"><span class="l1"><strong>${escapeHtml(i.tipo || 'Ato')}</strong>${i.rep.length || i.dupla ? '<span class="mtag am">conferir</span>' : i.meta ? '<span class="msub">Meta 2</span>' : i.parado ? '<span class="msub">parado</span>' : ''}</span>${escapeHtml(i.numero)}<br><span class="msub">${escapeHtml(i.classe)}${mesa.adiadas.has(i.id) ? ' · para depois' : ''}</span></button>`).join('') || `<p class="msub">${todos.length ? 'Nenhuma minuta neste filtro.' : apr ? 'Nenhuma minuta aprovada à espera de assinatura.' : 'Nenhuma minuta para revisar.'}</p>${noOutro ? `<button type="button" class="mb" onclick="mesaGrupo('${outro}')">Ver ${noOutro} em ${apr ? 'Para revisar' : 'Aprovadas'}</button>` : ''}`}</div></section>
+                ${a ? mesaCentro(a) + mesaLado(a) : `<div class="mcartao">${apr ? 'Nada à espera de assinatura aqui.' : 'Nada para revisar aqui.'}</div>`}</div>`;
             v.querySelector('.mesa-rol').scrollTop = rolagem;
             if (resumoAberto && document.getElementById('mesa-resumo')) document.getElementById('mesa-resumo').open = true;
             if (a?.p) mesaTexto(a.id);
         }
-        const mesaAssinatura = l => JSON.stringify(l.map(i => [i.id, i.tipo, i.desde, i.classe, i.rep.map(r => r.id + r.status), i.dupla, i.meta, i.parado, i.p?.exec?.concluidoEm || '', i.p?.prod?.status || '']));
+        const mesaAssinatura = l => JSON.stringify(l.map(i => [i.id, i.tipo, i.desde, i.classe, i.rep.map(r => r.id + r.status), i.dupla, i.meta, i.parado, i.aprovada || '', i.p?.exec?.concluidoEm || '', i.p?.prod?.status || '']));
         // chamada a cada mudança no banco: só redesenha se algo da mesa mudou, para não atrapalhar a leitura
         function mesaAtualizar(sempre = false) {
             const muda = mesaAssinatura(mesaItens()) !== mesa.assin;
@@ -9585,7 +9601,11 @@
             renderMesa();
         }
         function mesaBusca(el) { mesa.busca = el.value; const p = el.selectionStart; renderMesa(); const n = document.getElementById('mesa-busca'); n.focus(); try { n.setSelectionRange(p, p); } catch (e) { /* tipo sem seleção */ } }
+        // trocar de grupo mantém a busca e limpa o filtro
+        function mesaGrupo(g) { mesa.grupo = g; mesa.filtro = ''; mesa.id = ''; mesa.refazer = false; mesa.nota = ''; mesa.retida = ''; renderMesa(); window.scrollTo({ top: 0 }); }
         function mesaAbrir(id) {
+            const item = mesaItens().find(i => i.id === id);
+            if (item) mesa.grupo = item.aprovada ? 'aprovadas' : 'revisar';
             mesa.id = id; mesa.refazer = false; mesa.nota = ''; mesa.retida = '';
             delete mesa.textos[id]; // busca de novo: o arquivo pode ter sido editado no Word
             if (currentView !== 'mesa') { mesa.filtro = ''; mesa.busca = ''; showView('mesa'); } else renderMesa();
@@ -9599,7 +9619,7 @@
             const grava = gravacoesEmCurso?.has?.('mesa') ? 'disabled' : '', cats = a.p ? mesaCats(a) : normalizarCategorias(a.m);
             const aviso = a.rep.length || a.dupla || mesa.retida ? `<div class="mesa-aviso" role="alert"><strong>Possível minuta repetida.</strong> ${a.rep.length ? `Este processo já tem: ${escapeHtml(repetidaTexto(a.rep))}. ` : ''}${a.dupla ? 'Há mais de uma minuta deste processo na mesa. ' : ''}Confira se esta não trata do mesmo pedido.${mesa.retida ? `<br>O lançamento foi retido (${escapeHtml(mesa.retida)}).<br><button class="mb" onclick="mesaAssinar(true)">É outro ato: lançar mesmo assim</button>` : ''}</div>` : '';
             return `<div style="display:flex;flex-direction:column;gap:14px">
-                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 18px;align-items:center"><div><h2 style="font-size:21px;font-weight:600;margin:0">${escapeHtml(a.classe || 'Classe não informada')}</h2><span class="msub">${escapeHtml(a.numero)} · ${escapeHtml(a.quem)}, ${a.desde ? formatarDataBrasilia(a.desde) : 'sem data'}</span></div>
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 18px;align-items:center"><div><h2 style="font-size:21px;font-weight:600;margin:0">${escapeHtml(a.classe || 'Classe não informada')}</h2><span class="msub">${escapeHtml(a.numero)} · ${escapeHtml(a.quem)}, ${a.desde ? formatarDataBrasilia(a.desde) : 'sem data'}${a.aprovada ? ` · aprovada por você${/^\d{4}-/.test(a.aprovada) ? ' em ' + (a.aprovada.length > 10 ? new Date(a.aprovada).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : formatarDataBrasilia(a.aprovada)) : ''}` : ''}</span></div>
                 ${a.p ? `<label class="msub">Ato <select id="mesa-tipo" class="mcampo" onchange="mesa.tipo[mesa.id]=this.value;renderMesa()"><option value="">escolha</option>${['Despacho', 'Decisão', 'Sentença'].map(t => `<option ${a.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : `<strong>${escapeHtml(a.tipo)}</strong>`}</div>
                 ${aviso}
                 <div id="mesa-doc" class="mesa-doc">${a.p ? mesaDocHTML(a.p) : `<p>${escapeHtml(a.m.observacoes || 'A minuta deste processo está no SAJ; o sistema guarda só o registro.')}</p>`}</div>
