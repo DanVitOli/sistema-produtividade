@@ -374,6 +374,10 @@
         .mesa-doc{ background:var(--cartao); border:1px solid var(--linha); border-radius:4px; padding:clamp(18px,3vw,44px); font:17px/1.7 'Lora',Georgia,serif; overflow-wrap:anywhere; }
         .mesa-doc p{ margin:0 0 14px; text-align:justify; hyphens:auto; } .mesa-doc p.c{ text-align:center; } .mesa-doc p.b{ font-weight:600; } .mesa-doc p.r{ margin-left:12%; font-size:15px; }
         .mesa-acoes{ position:sticky; bottom:0; background:var(--papel); padding:12px 0; display:flex; flex-wrap:wrap; gap:10px; }
+        .saj-caixa{ display:flex; flex-direction:column; gap:12px; }
+        .saj-campos{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px 16px; align-items:start; }
+        .saj-campos label{ display:block; font-size:14px; color:var(--tinta2); } .saj-campos .mcampo{ width:100%; margin-top:4px; }
+        .saj-sug{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:14px; } .saj-sug .mb{ font-size:14px; }
         .mesa-aviso{ background:#ffe2b8; color:#4a2a00; border-radius:8px; padding:12px 16px; font-size:15px; }
         .mesa-aviso button{ margin-top:8px; }
         .mtag{ display:inline-block; padding:2px 9px; border-radius:6px; background:var(--trilho); color:#fff; font-size:13px; margin:0 6px 6px 0; }
@@ -9575,6 +9579,7 @@
             const itens = mesaItens(), todos = mesaDoGrupo(itens), l = mesaFiltra(itens), resumoAberto = !!document.getElementById('mesa-resumo')?.open;
             const apr = mesa.grupo === 'aprovadas', outro = apr ? 'revisar' : 'aprovadas', noOutro = mesa.busca.trim() && !l.length ? mesaFiltra(itens, outro).length : 0;
             const aba = (g, r) => `<button type="button" aria-pressed="${mesa.grupo === g}" onclick="mesaGrupo('${g}')">${r} <strong>${mesaDoGrupo(itens, g).length}</strong></button>`;
+            const prontasSaj = apr ? sajProntas(todos) : [];
             mesa.assin = mesaAssinatura(itens);
             if (!l.some(i => i.id === mesa.id)) { mesa.id = l[0]?.id || ''; mesa.refazer = false; mesa.retida = ''; }
             const rolagem = v.querySelector('.mesa-rol')?.scrollTop || 0, a = l.find(i => i.id === mesa.id);
@@ -9582,15 +9587,16 @@
             v.innerHTML = `<div class="mesa"><section class="mesa-lista" aria-label="Minutas da mesa">
                 <div class="mesa-abas" role="group" aria-label="Situação das minutas">${aba('revisar', 'Para revisar')}${aba('aprovadas', 'Aprovadas')}</div>
                 <p class="msub" style="margin:0">${apr ? 'Já revisadas por você. Falta assinar no SAJ e lançar.' : 'Ainda sem a sua aprovação.'}</p>
+                ${apr && prontasSaj.length ? `<button type="button" class="mb cheio" style="flex:none" data-gravacao="saj" onclick="sajLancar(sajProntas(mesaDoGrupo(mesaItens())).map(i => i.id))">Lançar no SAJ (${prontasSaj.length})</button>` : ''}
                 <select id="mesa-filtro" class="mcampo" aria-label="Filtrar minutas" onchange="mesa.filtro=this.value;renderMesa()">${op('', 'Todas', todos.length)}${op('aviso', 'Possível repetição', todos.filter(i => i.rep.length || i.dupla).length)}${op('meta', 'Meta 2 e parados', todos.filter(i => i.meta || i.parado).length)}${['Sentença', 'Decisão', 'Despacho'].map(t => op(t, t, todos.filter(i => i.tipo === t).length)).join('')}</select>
                 <input id="mesa-busca" class="mcampo" type="search" aria-label="Buscar na mesa" placeholder="Número ou classe" value="${escapeAttr(mesa.busca)}" oninput="mesaBusca(this)">
-                <div class="mesa-rol">${l.map(i => `<button type="button" class="mesa-item" aria-pressed="${i.id === mesa.id}" data-id="${escapeAttr(i.id)}" onclick="mesaAbrir(this.dataset.id)"><span class="l1"><strong>${escapeHtml(i.tipo || 'Ato')}</strong>${i.rep.length || i.dupla ? '<span class="mtag am">conferir</span>' : i.meta ? '<span class="msub">Meta 2</span>' : i.parado ? '<span class="msub">parado</span>' : ''}</span>${escapeHtml(i.numero)}<br><span class="msub">${escapeHtml(i.classe)}${mesa.adiadas.has(i.id) ? ' · para depois' : ''}</span></button>`).join('') || `<p class="msub">${todos.length ? 'Nenhuma minuta neste filtro.' : apr ? 'Nenhuma minuta aprovada à espera de assinatura.' : 'Nenhuma minuta para revisar.'}</p>${noOutro ? `<button type="button" class="mb" onclick="mesaGrupo('${outro}')">Ver ${noOutro} em ${apr ? 'Para revisar' : 'Aprovadas'}</button>` : ''}`}</div></section>
+                <div class="mesa-rol">${l.map(i => `<button type="button" class="mesa-item" aria-pressed="${i.id === mesa.id}" data-id="${escapeAttr(i.id)}" onclick="mesaAbrir(this.dataset.id)"><span class="l1"><strong>${escapeHtml(i.tipo || 'Ato')}</strong>${i.aprovada && SAJ_ETIQUETA[sajSituacao(i.p)] ? `<span class="${['erro', 'parado'].includes(sajSituacao(i.p)) ? 'mtag am' : 'msub'}">${SAJ_ETIQUETA[sajSituacao(i.p)]}</span>` : i.rep.length || i.dupla ? '<span class="mtag am">conferir</span>' : i.meta ? '<span class="msub">Meta 2</span>' : i.parado ? '<span class="msub">parado</span>' : ''}</span>${escapeHtml(i.numero)}<br><span class="msub">${escapeHtml(i.classe)}${mesa.adiadas.has(i.id) ? ' · para depois' : ''}</span></button>`).join('') || `<p class="msub">${todos.length ? 'Nenhuma minuta neste filtro.' : apr ? 'Nenhuma minuta aprovada à espera de assinatura.' : 'Nenhuma minuta para revisar.'}</p>${noOutro ? `<button type="button" class="mb" onclick="mesaGrupo('${outro}')">Ver ${noOutro} em ${apr ? 'Para revisar' : 'Aprovadas'}</button>` : ''}`}</div></section>
                 ${a ? mesaCentro(a) + mesaLado(a) : `<div class="mcartao">${apr ? 'Nada à espera de assinatura aqui.' : 'Nada para revisar aqui.'}</div>`}</div>`;
             v.querySelector('.mesa-rol').scrollTop = rolagem;
             if (resumoAberto && document.getElementById('mesa-resumo')) document.getElementById('mesa-resumo').open = true;
             if (a?.p) mesaTexto(a.id);
         }
-        const mesaAssinatura = l => JSON.stringify(l.map(i => [i.id, i.tipo, i.desde, i.classe, i.rep.map(r => r.id + r.status), i.dupla, i.meta, i.parado, i.aprovada || '', i.p?.exec?.concluidoEm || '', i.p?.prod?.status || '']));
+        const mesaAssinatura = l => JSON.stringify(l.map(i => [i.id, i.tipo, i.desde, i.classe, i.rep.map(r => r.id + r.status), i.dupla, i.meta, i.parado, i.aprovada || '', i.p?.exec?.concluidoEm || '', i.p?.prod?.status || '', i.p ? sajSituacao(i.p) : '', JSON.stringify(i.p?.saj || '')]));
         // chamada a cada mudança no banco: só redesenha se algo da mesa mudou, para não atrapalhar a leitura
         function mesaAtualizar(sempre = false) {
             const muda = mesaAssinatura(mesaItens()) !== mesa.assin;
@@ -9624,6 +9630,7 @@
                 ${aviso}
                 <div id="mesa-doc" class="mesa-doc">${a.p ? mesaDocHTML(a.p) : `<p>${escapeHtml(a.m.observacoes || 'A minuta deste processo está no SAJ; o sistema guarda só o registro.')}</p>`}</div>
                 ${mesa.refazer ? `<div class="mcartao"><label for="mesa-nota"><strong>O que o Claude deve mudar?</strong></label><textarea id="mesa-nota" rows="4" class="mcampo" style="width:100%;padding:10px 12px;margin:8px 0" oninput="mesa.nota=this.value">${escapeHtml(mesa.nota)}</textarea><div style="display:flex;flex-wrap:wrap;gap:10px"><button class="mb cheio" onclick="mesaRefazer(false)">Pôr na fila para refazer</button><button class="mb" onclick="mesaRefazer(true)">Pôr na fila e ativar o executor</button><button class="mb" onclick="mesa.refazer=false;renderMesa()">Cancelar</button></div></div>` : ''}
+                ${a.p ? sajCaixaHTML(a.id, a.tipo, !!a.aprovada) : ''}
                 <div class="mesa-acoes"><button class="mb cheio" style="flex:2 1 220px" data-gravacao="mesa" ${grava} onclick="mesaAssinar(false)">Assinada no SAJ, próxima</button>${a.p && !a.aprovada ? `<button class="mb" style="flex:1 1 220px" data-gravacao="mesa" ${grava} onclick="mesaAprovar(false)">Aprovar, assinar depois</button>` : ''}<button class="mb" style="flex:1 1 110px" onclick="${a.p ? "mesa.refazer=true;renderMesa();document.getElementById('mesa-nota').focus()" : `solicitarCorrecao('${escapeAttr(a.minutaId)}')`}">${a.p ? 'Refazer' : 'Pedir correção'}</button><button class="mb" style="flex:1 1 175px" onclick="mesaAdiar()">Deixar para depois</button></div>
                 <p class="msub" style="margin:0">Será lançada em: ${escapeHtml(cats.map(c => categorias[c]?.nome || c).join(', '))}.</p></div>`;
         }
@@ -9685,6 +9692,180 @@
                 else showNotification(`Não aprovada: ${r.texto}.`, 'error');
                 window.scrollTo({ top: 0 });
             } catch (e) { avisarFalhaGravacao(e, 'Não foi possível aprovar a minuta'); } finally { encerrarGravacao('mesa'); renderMesa(); }
+        }
+        // ==================== LANÇAMENTO NO SAJ (28/12/2026, pedido do juiz) ====================
+        // Ao aprovar, o juiz indica modelo (que define a categoria), movimentação e prazo; tudo fica em
+        // gabinete/processos/<id>/saj. "Lançar no SAJ" marca saj.status "pedido" e grava o gatilho no modo "saj": o executor
+        // salva a minuta em "Em Elaboração" e devolve "salvo" ou "erro". Finalizar e assinar é só do juiz, no SAJ.
+        // Modelos: lista do grupo no SAJ em 28/12/2026 (sem os criminais). Movimentações: TPU do CNJ, conferida com a árvore do SAJ.
+        const SAJ_CATEGORIA = { Despacho: [6, 'Despacho'], Decisão: [25, 'Decisões Interlocutórias'], Sentença: [8, 'Sentença'] };
+        const SAJ_PADRAO = { Despacho: { modelo: '732950', movimentacao: '60002', prazo: '5' }, Decisão: { modelo: '732960', movimentacao: '12164', prazo: '15' }, Sentença: { modelo: '732995', movimentacao: '', prazo: '15' } };
+        const SAJ_MODELOS = {"Despacho":[[732950,"Despacho - genérico"],[732926,"Correção - classe - petição"],[735317,"Correção de erro material"],[734943,"Emenda - assinatura inválida - certificado digital"],[734512,"Especificação de provas"],[733051,"Genérico - MP (5 dias) - AUT"],[733081,"Inicial - execução fiscal"],[732897,"Inicial - usucapião"],[734942,"Remessa de apelação ao tribunal"],[734931,"Réplica + especificação de provas"]],"Decisão":[[732960,"Decisão - genérica"],[734918,"Alimentos - deferimento parcial"],[736737,"Decisão - suspensão RMC"],[734917,"Decisão inicial - divórcio litigioso - sem tutela"],[739187,"Declínio 1ª vara - execuções"],[735127,"Inicial - alvará judicial"],[734923,"Inicial - cobrança contra ente público"],[734952,"Inicial - cumprimento de sentença - quantia certa"],[734926,"Inicial - execução de alimentos - rito da penhora"],[735154,"Inicial - execução de título extrajudicial"],[735155,"Inicial - interdição"],[735077,"Inicial - JEC"],[735055,"Inicial - monitória"],[734924,"Liminar - busca e apreensão de veículo"],[735345,"MS - liminar - apreensão de mercadorias"],[734920,"RMC - inicial - sem tutela de urgência"],[734947,"SNIPER - indeferimento"],[734951,"Suspensão - execução frustrada"]],"Sentença":[[732995,"Sentença genérica cível - procedência"],[733037,"Alvará - procedência"],[735315,"Busca e apreensão - extinção - não procurado"],[735352,"Busca e apreensão - homologação de acordo"],[733036,"Conversão - monitória"],[734937,"Cumprimento de sentença - alimentos - rito da prisão"],[733199,"Desistência - antes da citação - JEC"],[733165,"Embargos declaratórios - rejeição - não cabimento"],[733169,"Execução fiscal - extinção - abandono"],[735346,"MS - apreensão de mercadorias"],[733045,"Revisional bancária - genérica"],[733046,"RMC - genérica - improcedência"],[732983,"Sentença genérica - juizado especial cível"]]};
+        const SAJ_MOVS = {"Despacho":[["Usuais",[[60002,"Despacho de mero expediente (TJAL)"],[11010,"Mero expediente"],[60176,"Despacho de mero expediente - publicável (TJAL)"]]],["Específicas",[[15216,"Determinação de citação"],[12548,"Expedição de alvará de levantamento"],[11020,"Requisição de informações"],[11022,"Conversão do julgamento em diligência"],[11013,"Suspensão: convenção das partes"],[15238,"Suspensão: homologação de acordo ou transação"]]]],"Decisão":[["Usuais",[[12164,"Outras decisões"],[12387,"Decisão de saneamento e organização"],[12185,"Decisão interlocutória de mérito"],[60001,"Decisão proferida (TJAL)"]]],["Tutela, liminar e gratuidade",[[332,"Concessão: tutela provisória"],[889,"Concessão em parte: tutela provisória"],[785,"Não concessão: tutela provisória"],[347,"Revogação: tutela provisória"],[339,"Concessão: liminar"],[892,"Concessão em parte: liminar"],[792,"Não concessão: liminar"],[787,"Concessão: gratuidade da justiça"],[15103,"Concessão em parte: gratuidade da justiça"],[334,"Não concessão: gratuidade da justiça"],[349,"Revogação: gratuidade da justiça"]]],["Cumprimento de sentença e execução",[[14232,"Impugnação ao cumprimento: acolhimento"],[14234,"Impugnação ao cumprimento: acolhimento em parte"],[14233,"Impugnação ao cumprimento: não acolhimento"],[14235,"Impugnação ao cumprimento: rejeição"],[335,"Exceção de pré-executividade: acolhimento"],[15366,"Exceção de pré-executividade: acolhimento em parte"],[788,"Exceção de pré-executividade: rejeição"],[11382,"Bloqueio, penhora ou arresto"],[12040,"Indisponibilidade de bens"],[12457,"Expedição de precatório ou RPV"],[15589,"Homologação de cálculos"],[15244,"Homologação de acordo parcial em cumprimento ou execução"],[354,"Prisão civil: alimentos"]]],["Suspensão",[[898,"Suspensão: por decisão judicial"],[276,"Suspensão: execução frustrada"],[277,"Suspensão: convenção das partes para cumprimento voluntário"],[272,"Suspensão: depende de outra causa ou juízo"],[268,"Suspensão: morte ou perda da capacidade"],[11975,"Suspensão: recurso especial repetitivo"],[265,"Suspensão: RE com repercussão geral"],[12098,"Suspensão: IRDR"],[15247,"Suspensão: expedição de precatório"],[15248,"Suspensão: expedição de RPV"]]],["Embargos de declaração",[[15162,"Embargos de declaração: acolhimento"],[15163,"Embargos de declaração: acolhimento em parte"],[15164,"Embargos de declaração: não acolhimento"],[15409,"Embargos de declaração: não conhecimento"]]],["Outras",[[12444,"Deferimento"],[15086,"Deferimento em parte"],[12455,"Indeferimento"],[15085,"Emenda à inicial"],[12261,"Recebimento: emenda à inicial"],[12307,"Decretação de revelia"],[941,"Declaração de incompetência"],[961,"Suscitação de conflito de competência"],[12306,"Nomeação: perito"],[12302,"Nomeação: curador"],[12308,"Substituição ou sucessão da parte"],[172,"Deliberação da partilha"],[945,"Revogação: decisão anterior"],[190,"Reforma de decisão anterior"],[83,"Cancelamento da distribuição"]]]],"Sentença":[["Com resolução do mérito",[[219,"Procedência"],[221,"Procedência em parte"],[220,"Improcedência"],[11795,"Procedência: reconhecimento pelo réu"],[466,"Homologação de transação"],[14099,"Homologação de acordo em execução ou cumprimento"],[12649,"Homologação do pedido"],[455,"Renúncia ao direito pelo autor"],[471,"Pronúncia de decadência ou prescrição"],[196,"Extinção da execução ou do cumprimento da sentença"],[442,"Concessão: segurança"],[450,"Concessão em parte: segurança"],[446,"Denegação: segurança"]]],["Sem resolução do mérito",[[463,"Extinção: desistência"],[458,"Extinção: abandono da causa"],[457,"Extinção: negligência das partes"],[454,"Extinção: indeferimento da inicial"],[459,"Extinção: ausência de pressupostos processuais"],[461,"Extinção: ausência das condições da ação"],[460,"Extinção: perempção, litispendência ou coisa julgada"],[12325,"Extinção: perda do objeto"],[464,"Extinção: ação intransmissível"],[14848,"Extinção: falta de requerimento administrativo prévio"]]],["Embargos de declaração",[[198,"Embargos de declaração: acolhimento"],[871,"Embargos de declaração: acolhimento em parte"],[200,"Embargos de declaração: não acolhimento"],[15408,"Embargos de declaração: não conhecimento"]]]]};
+        // o que o dispositivo diz -> código mais específico da TPU. Só sugere; na sentença, preenche se houver um resultado só.
+        const SAJ_REGRAS = {
+            Sentença: [[/NAO CONHECO D?OS (PRESENTES )?EMBARGOS DE DECL/, 15408], [/\bACOLHO (PARCIALMENTE|EM PARTE)[^.;]{0,40}EMBARGOS DE DECL/, 871], [/\b(REJEITO|NAO ACOLHO|NEGO PROVIMENTO A)[^.;]{0,30}EMBARGOS DE DECL/, 200], [/(?<!NAO )\b(ACOLHO|DOU PROVIMENTO A)O?S? (OS )?(PRESENTES )?EMBARGOS DE DECL/, 198],
+                [/\bDENEGO A (ORDEM|SEGURANCA)/, 446], [/\bCONCEDO (PARCIALMENTE|EM PARTE) A SEGURANCA/, 450], [/\bCONCEDO A SEGURANCA/, 442],
+                [/PARCIALMENTE PROCEDENTE|\bPROCEDENTES?,? (EM PARTE|PARCIALMENTE)/, 221], [/\bJULGO (TOTALMENTE |INTEIRAMENTE |INTEGRALMENTE )?PROCEDENTES?(?!,? (EM PARTE|PARCIALMENTE))/, 219], [/\bJULGO (TOTALMENTE |INTEIRAMENTE |INTEGRALMENTE )?IMPROCEDENTE/, 220],
+                [/\bHOMOLOGO[^.;]{0,60}(ACORDO|TRANSACAO)/, 466], [/\bHOMOLOGO A RENUNCIA/, 455], [/\b(PRONUNCIO|RECONHECO|DECLARO)[^.;]{0,30}(PRESCRICAO|DECADENCIA)/, 471],
+                [/\b924, ?(INCISO )?(II|III|IV|V)\b|\b(EXTINTA A EXECUCAO|EXTINTO O (PRESENTE )?CUMPRIMENTO)/, 196], [/\bHOMOLOGO A DESISTENCIA|\b485, ?(INCISO )?VIII\b/, 463], [/\b485, ?(INCISO )?III\b/, 458], [/\b485, ?(INCISO )?II\b/, 457], [/\bINDEFIRO A (PETICAO )?INICIAL|\b485, ?(INCISO )?I\b/, 454],
+                [/\b485, ?(INCISO )?IV\b/, 459], [/\b485, ?(INCISO )?V\b/, 460], [/\b485, ?(INCISO )?VI\b/, 461], [/\b485, ?(INCISO )?IX\b/, 464]],
+            Decisão: [[/\b(DEFIRO|CONCEDO)[^.;]{0,20}(PARCIALMENTE|EM PARTE|PARCIAL)[^.;]{0,50}\bTUTELA/, 889], [/\b(DEFIRO|CONCEDO)(?![^.;]{0,20}(PARCIAL|EM PARTE))[^.;]{0,40}\bTUTELA/, 332], [/\b(INDEFIRO|NAO CONCEDO)[^.;]{0,40}\bTUTELA/, 785], [/\bREVOGO[^.;]{0,30}\bTUTELA/, 347],
+                [/\b(DEFIRO|CONCEDO)[^.;]{0,30}\bLIMINAR/, 339], [/\bINDEFIRO[^.;]{0,30}\bLIMINAR/, 792],
+                [/\b(DEFIRO|CONCEDO)[^.;]{0,40}(GRATUIDADE|JUSTICA GRATUITA)/, 787], [/\bINDEFIRO[^.;]{0,40}(GRATUIDADE|JUSTICA GRATUITA)/, 334],
+                [/\bREJEITO[^.;]{0,20}IMPUGNACAO AO CUMPRIMENTO/, 14235], [/\bACOLHO[^.;]{0,20}(PARCIALMENTE|EM PARTE)[^.;]{0,20}IMPUGNACAO/, 14234], [/\bACOLHO A IMPUGNACAO/, 14232], [/\bREJEITO[^.;]{0,20}EXCECAO DE PRE/, 788], [/\bACOLHO A EXCECAO DE PRE/, 335],
+                [/\b(DEFIRO|DETERMINO|PROCEDA-SE|REALIZE-SE)[^.;]{0,120}(SISBAJUD|PENHORA|BLOQUEIO|ARRESTO)/, 11382], [/\bHOMOLOGO OS CALCULOS/, 15589], [/\bDECRETO A PRISAO/, 354], [/\b921, ?(INCISO )?III\b/, 276], [/\bSUSPENDO O (PROCESSO|FEITO|CUMPRIMENTO)|\bSUSPENDO A EXECUCAO/, 898],
+                [/\bDECLARO (O PROCESSO |O FEITO )?SANEADO|\bDOU POR SANEADO/, 12387], [/\bDECRETO A REVELIA/, 12307], [/\bDECLINO DA COMPETENCIA|\bDECLARO A INCOMPETENCIA/, 941], [/\bNOMEIO[^.;]{0,40}\bPERIT/, 12306], [/\bNOMEIO[^.;]{0,40}\bCURADOR/, 12302],
+                [/\bREJEITO[^.;]{0,20}EMBARGOS DE DECL/, 15164], [/\bACOLHO OS EMBARGOS DE DECL/, 15162]],
+            Despacho: [[/\bCITE(M)?-SE/, 15216], [/\bEXPECA-SE[^.;]{0,20}ALVARA/, 12548], [/\bCONVERTO O JULGAMENTO EM DILIGENCIA/, 11022]]
+        };
+        const SAJ_ETIQUETA = { pedido: 'na fila do SAJ', lancando: 'lançando', salvo: 'no SAJ', erro: 'erro no SAJ', esperando: 'não começou', parado: 'interrompida' };
+        const sajLocal = {}; // escolhas ainda não gravadas (antes da aprovação)
+        const sajLista = (mapa, ato) => (mapa[ato] || []).flatMap(x => Array.isArray(x[1]) ? x[1] : [x]);
+        function sajNome(mapa, ato, cod) { return (sajLista(mapa, ato).find(x => String(x[0]) === String(cod)) || [])[1] || ''; }
+        const sajSemAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ');
+        function sajDispositivo(id) {
+            const ps = (mesa.textos[id]?.p || []).map(x => String(x.t || ''));
+            let i = ps.length - 1;
+            while (i >= 0 && !/^\s*(?:(?:\d+|[IVX]+)\s*[.)–-]\s*)*(Ante o exposto|Diante do exposto|Isso posto|Isto posto|Posto isso|Pelo exposto|Em face do exposto)/i.test(ps[i])) i--;
+            return i < 0 ? '' : ps.slice(i).join('\n');
+        }
+        function sajSugestoes(id, ato) {
+            const d = sajSemAcento(sajDispositivo(id));
+            return d ? [...new Set((SAJ_REGRAS[ato] || []).filter(([re]) => re.test(d)).map(x => String(x[1])))] : [];
+        }
+        function sajForm(id, ato) {
+            const salvo = sajLocal[id] || gabProcessos[id]?.saj;
+            if (salvo?.modelo && salvo.ato === ato) return { ato, modelo: String(salvo.modelo), movimentacao: String(salvo.movimentacao || ''), prazo: String(salvo.prazo ?? '') };
+            const f = { ato, ...(SAJ_PADRAO[ato] || { modelo: '', movimentacao: '', prazo: '' }) }, sug = f.movimentacao ? [] : sajSugestoes(id, ato);
+            if (sug.length === 1) { f.movimentacao = sug[0]; f.sugerida = true; }
+            return f;
+        }
+        function sajFalta(f) {
+            if (!SAJ_CATEGORIA[f.ato]) return 'escolha o ato: despacho, decisão ou sentença';
+            if (!/^\d{3,8}$/.test(f.modelo)) return 'indique o modelo do SAJ';
+            if (!/^\d{1,6}$/.test(f.movimentacao)) return 'indique a movimentação para o SAJ';
+            if (!/^\d{1,3}$/.test(f.prazo) || Number(f.prazo) < 1) return 'indique o prazo em dias';
+            return '';
+        }
+        function sajRegistro(f) {
+            const [cat, catNome] = SAJ_CATEGORIA[f.ato];
+            return { ato: f.ato, categoria: String(cat), categoriaNome: catNome, modelo: f.modelo, modeloNome: sajNome(SAJ_MODELOS, f.ato, f.modelo), movimentacao: f.movimentacao, movimentacaoNome: sajNome(SAJ_MOVS, f.ato, f.movimentacao), prazo: Number(f.prazo) };
+        }
+        // sem rodada do executor pendente ou em curso: o que estava sendo lançado parou no meio; o que estava na fila nem começou
+        function sajSituacao(p) {
+            const s = p?.saj?.status || '';
+            if (!['pedido', 'lancando'].includes(s) || gabGatilhoAtivo()?.modo === 'saj') return s;
+            return s === 'lancando' ? 'parado' : 'esperando';
+        }
+        function sajAvisos(id, f) {
+            const d = sajSemAcento(sajDispositivo(id)), av = [], ps = (mesa.textos[id]?.p || []).map(x => String(x.t || ''));
+            const marcas = [...new Set(ps.flatMap(x => x.match(/\[[A-ZÇÃ]{3,}[^\]]*\]?/g) || []))];
+            if (marcas.length) av.push(`A minuta ainda tem marca entre colchetes: ${marcas.slice(0, 2).map(x => x.length > 90 ? x.slice(0, 90) + '…' : x).join(' ')}${marcas.length > 2 ? ` e mais ${marcas.length - 2}` : ''}. Resolva no Word antes de lançar; com ela, o Claude não lança.`);
+            if (ps.length && !d) av.push('Não achei o dispositivo ("Ante o exposto") neste texto. Confira se o arquivo é mesmo a minuta.');
+            if (!d) return av;
+            const dias = [...new Set([...d.matchAll(/PRAZO (?:COMUM |SUCESSIVO |IMPRORROGAVEL )?DE (\d{1,3})\b[^.;,]{0,25}DIAS/g)].map(x => Number(x[1])))];
+            if (dias.length && !dias.includes(Number(f.prazo))) av.push(`O dispositivo fala em prazo de ${dias.join(', ')} dias.`);
+            if (d.split(/;|\. /).some(x => /SISBAJUD/.test(x) && !/INDEFIRO|INDEFER|SEM EFEITO|DESBLOQUE|PREJUDICAD/.test(x))) av.push('O dispositivo cita o SISBAJUD: a publicação revela a ordem antes do bloqueio (art. 854 do CPC).');
+            return av;
+        }
+        const sajHora = em => em ? new Date(em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '';
+        function sajCaixaHTML(id, ato, aprovada) {
+            return `<section class="mcartao saj-caixa" data-saj="${escapeAttr(id)}" data-ato="${escapeAttr(ato || '')}" data-aprovada="${aprovada ? 1 : ''}" aria-label="Lançamento no SAJ">${sajMioloHTML(id, ato, aprovada)}</section>`;
+        }
+        function sajMioloHTML(id, ato, aprovada) {
+            const titulo = '<h3 style="margin:0">Lançamento no SAJ</h3>', k = escapeAttr(id), p = gabDoc(id);
+            if (!SAJ_CATEGORIA[ato]) return titulo + '<p class="msub" style="margin:0">Escolha o ato para ver a categoria, o modelo e a movimentação.</p>';
+            const f = sajForm(id, ato), st = sajSituacao(p), trava = ['pedido', 'lancando', 'salvo'].includes(st), s = p?.saj || {};
+            const [cat, catNome] = SAJ_CATEGORIA[ato], des = trava ? 'disabled' : '';
+            const op = ([c, n]) => `<option value="${c}" ${f[campo] === String(c) ? 'selected' : ''}>${c} · ${escapeHtml(n)}</option>`;
+            let campo = 'modelo';
+            const temMod = !!sajNome(SAJ_MODELOS, ato, f.modelo), mods = SAJ_MODELOS[ato].map(op).join('');
+            campo = 'movimentacao';
+            const temMov = !f.movimentacao || !!sajNome(SAJ_MOVS, ato, f.movimentacao), movs = SAJ_MOVS[ato].map(([g, l]) => `<optgroup label="${escapeAttr(g)}">${l.map(op).join('')}</optgroup>`).join('');
+            const muda = c => `onchange="sajMudar('${k}','${c}',this.value)" data-c="${c}" ${des}`;
+            const outro = (c, tem, rotulo) => tem ? '' : `<input class="mcampo" inputmode="numeric" maxlength="8" aria-label="${rotulo}" placeholder="Código" value="${escapeAttr(f[c] === 'outro' ? '' : f[c])}" ${muda(c)}>`;
+            const sug = trava ? [] : sajSugestoes(id, ato).filter(c => c !== f.movimentacao), av = st === 'salvo' ? [] : sajAvisos(id, f);
+            const falta = sajFalta(f);
+            const estado = st === 'salvo' ? `<p style="margin:0"><strong>Salva no SAJ</strong>${s.salvoEm ? ' em ' + sajHora(s.salvoEm) : ''}, em ${escapeHtml(catNome)}, Em Elaboração. Falta você finalizar e assinar.</p>`
+                : st === 'pedido' ? `<p style="margin:0"><strong>Na fila do SAJ</strong>, pedida em ${sajHora(s.pedidoEm)}.</p>` : st === 'lancando' ? '<p style="margin:0"><strong>Sendo lançada no SAJ agora.</strong></p>'
+                : st === 'esperando' ? '<p class="mesa-aviso" style="margin:0"><strong>O lançamento não chegou a começar.</strong> Pode pedir de novo.</p>'
+                : st === 'parado' ? '<p class="mesa-aviso" style="margin:0"><strong>O lançamento foi interrompido.</strong> Confira se ela já está em Em Elaboração no SAJ antes de pedir de novo.</p>'
+                : st === 'erro' ? `<p class="mesa-aviso" style="margin:0"><strong>Não foi lançada.</strong> ${escapeHtml(s.erro || 'O executor não informou o motivo.')}</p>` : '';
+            const botoes = aprovada ? (st === 'pedido' ? `<button class="mb" data-gravacao="saj" onclick="sajCancelar('${k}')">Tirar da fila do SAJ</button>`
+                : st === 'lancando' ? '' : `<button class="mb ${st === 'salvo' ? '' : 'cheio'}" data-gravacao="saj" onclick="sajLancar(['${k}'])">${st === 'salvo' ? 'Lançar de novo' : 'Lançar esta no SAJ'}</button>`) : '';
+            return `${titulo}${estado}
+                <div class="saj-campos">
+                    <div><span class="msub">Categoria</span><br><strong style="display:inline-block;margin-top:12px">${cat} · ${escapeHtml(catNome)}</strong></div>
+                    <label>Modelo<select class="mcampo" ${muda('modelo')}>${mods}<option value="outro" ${temMod ? '' : 'selected'}>Outro modelo (digitar o código)</option></select>${outro('modelo', temMod, 'Código do modelo no SAJ')}</label>
+                    <label>Movimentação<select class="mcampo" ${muda('movimentacao')}>${f.movimentacao ? '' : '<option value="" selected>Escolha</option>'}${movs}<option value="outro" ${temMov ? '' : 'selected'}>Outra da TPU (digitar o código)</option></select>${outro('movimentacao', temMov, 'Código da movimentação')}</label>
+                    <label>Prazo, em dias<input class="mcampo" inputmode="numeric" maxlength="3" value="${escapeAttr(f.prazo)}" ${muda('prazo')}></label>
+                </div>
+                ${f.sugerida ? '<p class="msub" style="margin:0">Movimentação preenchida pelo que o dispositivo diz. Confira.</p>' : ''}
+                ${sug.length ? `<div class="saj-sug"><span>Pelo dispositivo, também cabe na TPU:</span>${sug.map(c => `<button type="button" class="mb" onclick="sajMudar('${k}','movimentacao','${c}')">${c} · ${escapeHtml(sajNome(SAJ_MOVS, ato, c))}</button>`).join('')}</div>` : ''}
+                ${av.map(x => `<p class="mesa-aviso" style="margin:0">${escapeHtml(x)}</p>`).join('')}
+                ${s.alertas && st === 'salvo' ? `<p class="mesa-aviso" style="margin:0"><strong>Antes de assinar:</strong> ${escapeHtml(s.alertas)}</p>` : ''}
+                <p class="msub" style="margin:0">${falta && !trava ? `Falta: ${escapeHtml(falta)}. ` : ''}Só o dispositivo vai para publicação.</p>
+                ${botoes ? `<div>${botoes}</div>` : ''}`;
+        }
+        function sajPintar(id, ato) {
+            document.querySelectorAll('.saj-caixa').forEach(el => {
+                if (el.dataset.saj !== id) return;
+                if (ato !== undefined) el.dataset.ato = ato;
+                const foco = el.contains(document.activeElement) ? document.activeElement.dataset.c : '';
+                el.innerHTML = sajMioloHTML(id, el.dataset.ato, !!el.dataset.aprovada);
+                if (foco) el.querySelector(`[data-c="${foco}"]`)?.focus();
+            });
+        }
+        async function sajMudar(id, campo, valor) {
+            const ato = [...document.querySelectorAll('.saj-caixa')].find(e => e.dataset.saj === id)?.dataset.ato, p = gabDoc(id);
+            if (!ato || !p) return;
+            const { sugerida, ...f } = sajForm(id, ato);
+            f[campo] = valor === 'outro' ? 'outro' : String(valor).replace(/\D/g, '');
+            sajLocal[id] = f;
+            sajPintar(id);
+            // já aprovada: a mudança vale na hora, se estiver completa
+            if (mesaAprovadaEm(p) && !sajFalta(f)) {
+                try { await gabRef(id).child('saj').update(sajRegistro(f)); delete sajLocal[id]; }
+                catch (e) { avisarFalhaGravacao(e, 'Não foi possível gravar os dados do SAJ'); }
+            }
+        }
+        async function sajTexto(id) { // a gaveta da esteira não carrega o texto: busca para sugerir a movimentação
+            if (mesa.textos[id] !== undefined || !database) return;
+            try { mesa.textos[id] = (await database.ref(`${gabBase()}/textos/${id}`).once('value')).val(); sajPintar(id); } catch (e) { log('Erro ao ler o texto da minuta', e); }
+        }
+        function sajProntas(itens) {
+            // só com os campos já indicados pelo juiz: aprovada antes de 28/12/2026 pode já ter sido lançada à mão
+            return itens.filter(i => i.aprovada && i.p?.saj?.modelo && !['pedido', 'lancando', 'salvo', 'parado'].includes(sajSituacao(i.p)) && !sajFalta(sajForm(i.id, i.tipo)));
+        }
+        async function sajLancar(ids) {
+            if (!currentUser?.isJuiz || !database) return;
+            const itens = mesaItens().filter(i => ids.includes(i.id) && i.aprovada && i.p);
+            const falta = itens.map(i => sajFalta(sajForm(i.id, i.tipo))).find(Boolean);
+            if (!itens.length || falta) { showNotification(falta ? `Falta: ${falta}.` : 'Só minutas aprovadas podem ser lançadas no SAJ.', 'warning'); return; }
+            const repetida = itens.some(i => ['salvo', 'parado'].includes(sajSituacao(i.p)) || i.p.saj?.anteriorEm || !i.p.saj?.modelo);
+            if (!window.confirm(`Lançar ${itens.length === 1 ? 'esta minuta' : `${itens.length} minutas`} no SAJ?\n\n${repetida ? 'ATENÇÃO: já pode haver uma versão em Em Elaboração. Confira no SAJ para não ficar em dobro.\n\n' : ''}Antes, deixe o SAJ aberto e com o seu login feito neste computador. Durante o lançamento (cerca de 3 minutos por minuta) o Claude usa o mouse e o teclado; aceite o pedido de acesso à tela, se aparecer.\n\nElas ficam salvas em Em Elaboração. Finalizar e assinar continua com você.`)) return;
+            if (!iniciarGravacao('saj')) return;
+            try {
+                const agora = new Date().toISOString();
+                const novo = { status: 'pendente', modo: 'saj', pedidoEm: agora, pedidoPor: currentUser.nome, instrucao: 'Modo saj: releia o SKILL.md do executor e faça só o Passo S (lançamento no SAJ). Não é o modo completo.' };
+                const upd = {};
+                for (const i of itens) {
+                    const { status, salvoEm, erro, alertas, ...resto } = i.p.saj || {};
+                    upd[`${i.id}/saj`] = { ...resto, ...sajRegistro(sajForm(i.id, i.tipo)), status: 'pedido', pedidoEm: agora, ...(salvoEm ? { anteriorEm: salvoEm } : {}) };
+                }
+                const r = await database.ref('gabinete/sistema/gatilho').transaction(v => (v && (v.status === 'pendente' || v.status === 'disparado')) ? undefined : novo);
+                if (!r.committed) { showNotification('Já há um pedido ao executor pendente ou em curso. Aguarde terminar e peça de novo.', 'info'); return; }
+                await database.ref('gabinete/processos').update(upd);
+                itens.forEach(i => delete sajLocal[i.id]);
+                showNotification(`${itens.length === 1 ? 'Minuta na fila' : `${itens.length} minutas na fila`} do SAJ. O executor começa em instantes, se o Claude estiver aberto.`, 'success');
+            } catch (e) { avisarFalhaGravacao(e, 'Não foi possível pedir o lançamento no SAJ'); } finally { encerrarGravacao('saj'); renderMesa(); }
+        }
+        async function sajCancelar(id) {
+            try {
+                const r = await gabRef(id).child('saj/status').transaction(v => (v === 'pedido' ? '' : undefined));
+                showNotification(r.committed ? 'Tirada da fila do SAJ.' : 'O lançamento já começou; não dá mais para tirar da fila.', r.committed ? 'success' : 'warning');
+            } catch (e) { avisarFalhaGravacao(e, 'Não foi possível tirar da fila'); }
         }
         async function mesaRefazer(ativar) {
             const p = gabDoc(mesa.id), nota = mesa.nota.trim();
@@ -10257,6 +10438,7 @@
             });
             database.ref(`${gabBase()}/sistema`).on('value', (snapshot) => {
                 gabSistema = snapshot.val() || {};
+                if (currentView === 'mesa') mesaAtualizar();
                 gabAtualizar();
                 gabRedesenharListas();
             }, (error) => log('Erro ao ler gabinete/sistema', error));
@@ -11705,6 +11887,7 @@
         }
 
         function gabGavetaSistema(p) {
+            if (currentUser.isJuiz) sajTexto(p.id);
             const st = p.prod?.status || '';
             const corrigir = gabLancadaComOutroAto(p);
             if (!gab.prodForm) {
@@ -11734,7 +11917,7 @@
                     <button onclick="gabConfirmarDuplicada('${escapeAttr(p.id)}')" data-gravacao="gab-lancar" class="bg-amber-600 text-white px-3 py-1 rounded text-xs hover:bg-amber-700">${retida.aprovar ? 'Registrar mesmo assim' : 'Lançar mesmo assim'}</button></div>` : ''}
                 <div>
                     <label for="gab-p-tipo" class="block text-sm font-medium text-gray-700 mb-1">Tipo do ato no sistema</label>
-                    <select id="gab-p-tipo" ${editavel ? '' : 'disabled'} onchange="gab.prodForm.tipo = this.value" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm">
+                    <select id="gab-p-tipo" ${editavel ? '' : 'disabled'} onchange="gab.prodForm.tipo = this.value; sajPintar('${escapeAttr(p.id)}', this.value)" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm">
                         <option value="">Escolha o ato…</option>${['Despacho', 'Decisão', 'Sentença'].map(t => `<option ${pf.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}
                     </select>
                 </div>
@@ -11742,6 +11925,7 @@
                     <div class="grid sm:grid-cols-2 gap-1">${GAB_CATS.map(k => `<label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" ${pf.categorias.includes(k) ? 'checked' : ''} ${editavel ? '' : 'disabled'} onchange="gabProdCat('${k}', this.checked)"> ${escapeHtml(categorias[k]?.nome || k)}</label>`).join('')}</div>
                 </fieldset>
                 <p class="text-xs text-gray-500">${escapeHtml(dica)}</p>
+                ${currentUser.isJuiz && !lancada ? sajCaixaHTML(p.id, pf.tipo, !!mesaAprovadaEm(p)) : ''}
                 <div class="flex flex-wrap gap-2 pt-2 border-t border-gray-200">
                     ${editavel && currentUser.isJuiz ? `<button onclick="gabAssinarELancar()" data-gravacao="gab-lancar" class="px-3 py-1.5 rounded-md text-sm bg-green-600 text-white hover:bg-green-700">${corrigir ? 'Corrigir no sistema' : 'Assinar e lançar'}</button>` : ''}
                     ${!lancada && !no && ['', 'aprovada'].includes(st) ? `<button onclick="gabAprovarParaRevisao()" data-gravacao="gab-lancar" class="px-3 py-1.5 rounded-md text-sm border border-purple-600 text-purple-800 hover:bg-purple-50">${currentUser.isJuiz ? 'Aprovar para revisão' : 'Enviar ao juiz para revisão'}</button>` : ''}
@@ -11924,6 +12108,8 @@
             if (!p) return { ok: false, texto: 'processo não encontrado' };
             if (!validarNumeroProcesso(p.numero)) return { ok: false, texto: 'número inválido: ' + validarCNJ(p.numero).motivo };
             const agora = new Date().toISOString();
+            const fs = currentUser.isJuiz ? sajForm(id, tipo) : null;
+            if (fs && sajFalta(fs)) return { ok: false, texto: sajFalta(fs) };
             const chave = `painel-ia-${id}`;
             const existente = gabMinutaNoSistema(p);
             if (!existente && !forcar) {
@@ -11957,7 +12143,8 @@
                     ...(pedidoBalcaoId ? { pedidoBalcaoId } : {}),
                     ...(forcar ? { duplicidadeConfirmada: true } : {})
                 };
-                const t = await database.ref(`minutas/${chave}`).transaction(v => (v ? undefined : registro));
+                // registro excluído pelo juiz e aprovado de novo volta a valer; qualquer outro nunca é sobrescrito
+                const t = await database.ref(`minutas/${chave}`).transaction(v => (v && v.status !== 'excluida' ? undefined : registro));
                 criou = !!t.committed;
                 if (criou) {
                     efeitosGabinete[chave] = marcaEfeitos();
@@ -11969,6 +12156,8 @@
                 }
             }
             delete gab.retidas[id];
+            if (fs) await gabRef(id).child('saj').set({ ...sajRegistro(fs), status: '', ...(p.saj?.salvoEm || p.saj?.anteriorEm ? { anteriorEm: p.saj.salvoEm || p.saj.anteriorEm } : {}) });
+            delete sajLocal[id];
             await gabRef(id).update({ atualizadoEm: agora, 'prod/status': existente ? (existente.m.status === 'assinada' ? 'lancada' : existente.m.status === 'correcao' ? 'correcao' : 'enviada') : 'enviada',
                 'prod/tipo': tipo, 'prod/categorias': cats, 'prod/solicitadoEm': agora, 'prod/enviadaEm': agora,
                 'prod/minutaId': existente ? existente.id : chave, 'prod/erro': '' });
