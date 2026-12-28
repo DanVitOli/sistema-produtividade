@@ -9695,7 +9695,7 @@
         }
         // ==================== LANÇAMENTO NO SAJ (28/12/2026, pedido do juiz) ====================
         // Ao aprovar, o juiz indica modelo (que define a categoria), movimentação e prazo; tudo fica em
-        // gabinete/processos/<id>/saj. "Lançar no SAJ" marca saj.status "pedido" e grava o gatilho no modo "saj": o executor
+        // gabinete/processos/<id>/saj. "Lançar no SAJ" marca saj.status "pedido" e abre uma conversa no Claude (skill lancar-saj), que
         // salva a minuta em "Em Elaboração" e devolve "salvo" ou "erro". Finalizar e assinar é só do juiz, no SAJ.
         // Modelos: lista do grupo no SAJ em 28/12/2026 (sem os criminais). Movimentações: TPU do CNJ, conferida com a árvore do SAJ.
         const SAJ_CATEGORIA = { Despacho: [6, 'Despacho'], Decisão: [25, 'Decisões Interlocutórias'], Sentença: [8, 'Sentença'] };
@@ -9719,7 +9719,10 @@
                 [/\bREJEITO[^.;]{0,20}EMBARGOS DE DECL/, 15164], [/\bACOLHO OS EMBARGOS DE DECL/, 15162]],
             Despacho: [[/\bCITE(M)?-SE/, 15216], [/\bEXPECA-SE[^.;]{0,20}ALVARA/, 12548], [/\bCONVERTO O JULGAMENTO EM DILIGENCIA/, 11022]]
         };
-        const SAJ_ETIQUETA = { pedido: 'na fila do SAJ', lancando: 'lançando', salvo: 'no SAJ', erro: 'erro no SAJ', esperando: 'não começou', parado: 'interrompida' };
+        const SAJ_ETIQUETA = { pedido: 'na fila do SAJ', lancando: 'lançando', salvo: 'no SAJ', erro: 'erro no SAJ', parado: 'interrompida' };
+        // A tarefa agendada do executor não consegue o acesso à tela; numa conversa comum o cartão de autorização aparece.
+        // O link só escreve o pedido: quem envia é o juiz. O que pode ser lançado está no banco (saj.status "pedido"), não no link.
+        const SAJ_CONVERSA = 'claude://code/new?q=' + encodeURIComponent('Lance no SAJ as minutas que aprovei e pedi pelo sistema. Use a skill lancar-saj.');
         const sajLocal = {}; // escolhas ainda não gravadas (antes da aprovação)
         const sajLista = (mapa, ato) => (mapa[ato] || []).flatMap(x => Array.isArray(x[1]) ? x[1] : [x]);
         function sajNome(mapa, ato, cod) { return (sajLista(mapa, ato).find(x => String(x[0]) === String(cod)) || [])[1] || ''; }
@@ -9752,11 +9755,10 @@
             const [cat, catNome] = SAJ_CATEGORIA[f.ato];
             return { ato: f.ato, categoria: String(cat), categoriaNome: catNome, modelo: f.modelo, modeloNome: sajNome(SAJ_MODELOS, f.ato, f.modelo), movimentacao: f.movimentacao, movimentacaoNome: sajNome(SAJ_MOVS, f.ato, f.movimentacao), prazo: Number(f.prazo) };
         }
-        // sem rodada do executor pendente ou em curso: o que estava sendo lançado parou no meio; o que estava na fila nem começou
+        // cada minuta leva uns 3 minutos: "lancando" há mais de 30 parou no meio
         function sajSituacao(p) {
             const s = p?.saj?.status || '';
-            if (!['pedido', 'lancando'].includes(s) || gabGatilhoAtivo()?.modo === 'saj') return s;
-            return s === 'lancando' ? 'parado' : 'esperando';
+            return s === 'lancando' && !(Date.now() - Date.parse(p.saj.iniciadoEm) < 30 * 60000) ? 'parado' : s;
         }
         function sajAvisos(id, f) {
             const d = sajSemAcento(sajDispositivo(id)), av = [], ps = (mesa.textos[id]?.p || []).map(x => String(x.t || ''));
@@ -9788,11 +9790,10 @@
             const sug = trava ? [] : sajSugestoes(id, ato).filter(c => c !== f.movimentacao), av = st === 'salvo' ? [] : sajAvisos(id, f);
             const falta = sajFalta(f);
             const estado = st === 'salvo' ? `<p style="margin:0"><strong>Salva no SAJ</strong>${s.salvoEm ? ' em ' + sajHora(s.salvoEm) : ''}, em ${escapeHtml(catNome)}, Em Elaboração. Falta você finalizar e assinar.</p>`
-                : st === 'pedido' ? `<p style="margin:0"><strong>Na fila do SAJ</strong>, pedida em ${sajHora(s.pedidoEm)}.</p>` : st === 'lancando' ? '<p style="margin:0"><strong>Sendo lançada no SAJ agora.</strong></p>'
-                : st === 'esperando' ? '<p class="mesa-aviso" style="margin:0"><strong>O lançamento não chegou a começar.</strong> Pode pedir de novo.</p>'
+                : st === 'pedido' ? `<p style="margin:0"><strong>Na fila do SAJ</strong>, pedida em ${sajHora(s.pedidoEm)}. O lançamento começa quando você envia o pedido na conversa do Claude e aceita o acesso à tela.</p>` : st === 'lancando' ? '<p style="margin:0"><strong>Sendo lançada no SAJ agora.</strong></p>'
                 : st === 'parado' ? '<p class="mesa-aviso" style="margin:0"><strong>O lançamento foi interrompido.</strong> Confira se ela já está em Em Elaboração no SAJ antes de pedir de novo.</p>'
                 : st === 'erro' ? `<p class="mesa-aviso" style="margin:0"><strong>Não foi lançada.</strong> ${escapeHtml(s.erro || 'O executor não informou o motivo.')}</p>` : '';
-            const botoes = aprovada ? (st === 'pedido' ? `<button class="mb" data-gravacao="saj" onclick="sajCancelar('${k}')">Tirar da fila do SAJ</button>`
+            const botoes = aprovada ? (st === 'pedido' ? `<a class="mb cheio" style="display:inline-flex;align-items:center;text-decoration:none" href="${SAJ_CONVERSA}">Abrir a conversa no Claude</a> <button class="mb" data-gravacao="saj" onclick="sajCancelar('${k}')">Tirar da fila do SAJ</button>`
                 : st === 'lancando' ? '' : `<button class="mb ${st === 'salvo' ? '' : 'cheio'}" data-gravacao="saj" onclick="sajLancar(['${k}'])">${st === 'salvo' ? 'Lançar de novo' : 'Lançar esta no SAJ'}</button>`) : '';
             return `${titulo}${estado}
                 <div class="saj-campos">
@@ -9844,21 +9845,19 @@
             const falta = itens.map(i => sajFalta(sajForm(i.id, i.tipo))).find(Boolean);
             if (!itens.length || falta) { showNotification(falta ? `Falta: ${falta}.` : 'Só minutas aprovadas podem ser lançadas no SAJ.', 'warning'); return; }
             const repetida = itens.some(i => ['salvo', 'parado'].includes(sajSituacao(i.p)) || i.p.saj?.anteriorEm || !i.p.saj?.modelo);
-            if (!window.confirm(`Lançar ${itens.length === 1 ? 'esta minuta' : `${itens.length} minutas`} no SAJ?\n\n${repetida ? 'ATENÇÃO: já pode haver uma versão em Em Elaboração. Confira no SAJ para não ficar em dobro.\n\n' : ''}Antes, deixe o SAJ aberto e com o seu login feito neste computador. Durante o lançamento (cerca de 3 minutos por minuta) o Claude usa o mouse e o teclado; aceite o pedido de acesso à tela, se aparecer.\n\nElas ficam salvas em Em Elaboração. Finalizar e assinar continua com você.`)) return;
+            if (!window.confirm(`Lançar ${itens.length === 1 ? 'esta minuta' : `${itens.length} minutas`} no SAJ?\n\n${repetida ? 'ATENÇÃO: já pode haver uma versão em Em Elaboração. Confira no SAJ para não ficar em dobro.\n\n' : ''}Antes, deixe o SAJ aberto e com o seu login feito neste computador. Vai abrir uma conversa no Claude com o pedido escrito: clique em Enviar e aceite o acesso à tela. Durante o lançamento (cerca de 3 minutos por minuta) o Claude usa o mouse e o teclado.\n\nElas ficam salvas em Em Elaboração. Finalizar e assinar continua com você.`)) return;
             if (!iniciarGravacao('saj')) return;
             try {
                 const agora = new Date().toISOString();
-                const novo = { status: 'pendente', modo: 'saj', pedidoEm: agora, pedidoPor: currentUser.nome, instrucao: 'Modo saj: releia o SKILL.md do executor e faça só o Passo S (lançamento no SAJ). Não é o modo completo.' };
                 const upd = {};
                 for (const i of itens) {
-                    const { status, salvoEm, erro, alertas, ...resto } = i.p.saj || {};
+                    const { status, iniciadoEm, salvoEm, erro, alertas, ...resto } = i.p.saj || {};
                     upd[`${i.id}/saj`] = { ...resto, ...sajRegistro(sajForm(i.id, i.tipo)), status: 'pedido', pedidoEm: agora, ...(salvoEm ? { anteriorEm: salvoEm } : {}) };
                 }
-                const r = await database.ref('gabinete/sistema/gatilho').transaction(v => (v && (v.status === 'pendente' || v.status === 'disparado')) ? undefined : novo);
-                if (!r.committed) { showNotification('Já há um pedido ao executor pendente ou em curso. Aguarde terminar e peça de novo.', 'info'); return; }
                 await database.ref('gabinete/processos').update(upd);
                 itens.forEach(i => delete sajLocal[i.id]);
-                showNotification(`${itens.length === 1 ? 'Minuta na fila' : `${itens.length} minutas na fila`} do SAJ. O executor começa em instantes, se o Claude estiver aberto.`, 'success');
+                showNotification(`${itens.length === 1 ? 'Minuta na fila' : `${itens.length} minutas na fila`} do SAJ. Envie o pedido na conversa do Claude. Se ela não abrir, use "Abrir a conversa no Claude", na minuta.`, 'success');
+                window.location.href = SAJ_CONVERSA;
             } catch (e) { avisarFalhaGravacao(e, 'Não foi possível pedir o lançamento no SAJ'); } finally { encerrarGravacao('saj'); renderMesa(); }
         }
         async function sajCancelar(id) {
