@@ -9962,9 +9962,29 @@
         let filasSaj = {}, filasImport = null;
         const filasUI = { fila: '' };
         function filasDe(f) { return Object.entries(filasSaj).filter(([, x]) => x?.fila === f && x.itens).map(([id, x]) => ({ id, ...x })).sort((a, b) => a.posicao.localeCompare(b.posicao)); }
+        // 29/12/2026: processo com minuta assinada no sistema depois da última lista sai da fila na hora. Vale o dia em que
+        // a minuta foi marcada como assinada (atualizadaEm), que pode ser posterior à data dela; minuta anterior à entrada
+        // na fila não conta. É só cálculo: a lista guardada não muda, e desfazer a assinatura devolve o processo à fila.
+        function filasAssinatura(k, entrada, desde) {
+            let dia = '';
+            for (const m of minutasDoProcesso(k)) {
+                const d = m.data || '';
+                if (m.status !== 'assinada' || (d < desde && d < (entrada || desde))) continue;
+                const a = m.atualizadaEm ? new Date(m.atualizadaEm).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : '', x = a > d ? a : d;
+                if (x >= desde && x > dia) dia = x;
+            }
+            return dia;
+        }
+        function filasHoje(lista) {
+            const r = { assinadas: new Map(), restam: [] };
+            for (const k in lista.itens) { const d = filasAssinatura(k, lista.itens[k], lista.posicao); if (d) r.assinadas.set(k, d); else r.restam.push(k); }
+            const corte = somaDias(getHojeString(), -90);
+            r.mais90 = r.restam.filter(k => lista.itens[k] && lista.itens[k] < corte).length;
+            return r;
+        }
         function filasComparar(a, b) {
             const A = a.itens, B = b.itens, r = { ficou: [], entrou: [], voltou: [], saiuCom: [], saiuSem: [], passou: [] };
-            const assinou = k => minutasDoProcesso(k).some(m => m.status === 'assinada' && m.data >= a.posicao && m.data <= b.posicao);
+            const assinou = k => minutasDoProcesso(k).some(m => m.status === 'assinada' && m.data <= b.posicao && (m.data >= a.posicao || filasAssinatura(k, A[k], a.posicao)));
             for (const k in B) (!(k in A) ? r.entrou : B[k] > a.posicao ? r.voltou : r.ficou).push(k);
             for (const k in A) if (!(k in B)) (assinou(k) ? r.saiuCom : r.saiuSem).push(k);
             // entrou e saiu entre as duas listas: só dá para ver com todas as filas, pelas minutas assinadas
@@ -10028,18 +10048,23 @@
             const com = FILAS_SAJ.filter(f => filasDe(f).length);
             if (!com.includes(filasUI.fila)) filasUI.fila = com.slice().sort((a, b) => filasDe(b).length - filasDe(a).length)[0] || '';
             const l = filasDe(filasUI.fila), i = filasImport, a = l[l.length - 2], b = l[l.length - 1], r = a && b ? filasComparar(a, b) : null;
-            const rol = (t, ks, ex) => `<details class="mcartao"><summary style="cursor:pointer;font-weight:600;min-height:28px">${t}: ${ks.length}</summary><p class="msub">${ex}</p><div class="mrol" style="max-height:320px;overflow:auto"><table class="mt"><tbody>${ks.slice(0, 200).map(k => { const f = fichaIndice().get(k); const n = f?.numero || k; return `<tr><td><button style="text-decoration:underline;color:var(--acento)" data-n="${escapeAttr(n)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(n)}</button></td><td>${escapeHtml(f?.classe || '')}</td><td class="n">${(b.itens[k] || a.itens[k]) ? formatarDataBrasilia(b.itens[k] || a.itens[k]) : ''}</td></tr>`; }).join('')}</tbody></table>${ks.length > 200 ? `<p class="msub">Mostrando 200 de ${ks.length}.</p>` : ''}</div></details>`;
-            const n90 = r ? Object.values(b.itens).filter(d => d && d < somaDias(b.posicao, -90)).length : 0;
+            const h = b ? filasHoje(b) : null, naFila = ks => ks.filter(k => !h.assinadas.has(k)), abertos = new Set([...v.querySelectorAll('details[open]')].map(d => d.dataset.rol));
+            const rol = (t, ks, ex, data = k => b.itens[k] || a?.itens[k]) => `<details class="mcartao" data-rol="${t}" ${abertos.has(t) ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;min-height:28px">${t}: ${ks.length}</summary><p class="msub">${ex}</p><div class="mrol" style="max-height:320px;overflow:auto"><table class="mt"><tbody>${ks.slice(0, 200).map(k => { const f = fichaIndice().get(k); const n = f?.numero || k; return `<tr><td><button style="text-decoration:underline;color:var(--acento)" data-n="${escapeAttr(n)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(n)}</button></td><td>${escapeHtml(f?.classe || '')}</td><td class="n">${data(k) ? formatarDataBrasilia(data(k)) : ''}</td></tr>`; }).join('')}</tbody></table>${ks.length > 200 ? `<p class="msub">Mostrando 200 de ${ks.length}.</p>` : ''}</div></details>`;
+            const antigos = ks => naFila(ks).sort((x, y) => (b.itens[x] || '').localeCompare(b.itens[y] || ''));
+            const rolAss = h ? rol('Assinadas depois da última lista', [...h.assinadas.keys()].sort((x, y) => h.assinadas.get(y).localeCompare(h.assinadas.get(x))), 'Com o dia em que a minuta foi marcada como assinada.', k => h.assinadas.get(k)) : '';
             const barra = (t, n, cor) => `<div style="display:grid;grid-template-columns:minmax(150px,1fr) 2fr 56px;gap:10px;align-items:center;margin:8px 0"><span>${t}</span><div style="background:var(--linha);height:22px"><div style="height:100%;background:${cor};width:${Math.min(100, n / Math.max(a.total, b.total) * 100)}%"></div></div><strong style="text-align:right">${n}</strong></div>`;
             v.innerHTML = `<div style="display:flex;flex-direction:column;gap:16px;color:var(--tinta)"><section class="mcartao"><h3>Enviar lista do SAJ</h3><p class="msub" style="margin:0 0 10px">Exporte a fila no SAJ e envie aqui. Para medir a entrada de toda a unidade, selecione os arquivos de todas as filas de uma vez.</p>
                 <input id="filas-arq" type="file" multiple accept=".xlsx,.xls" onchange="filasLer(event)" aria-label="Arquivos da fila">
-                ${i ? `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:14px"><span><strong>${i.total}</strong> processos lidos${i.semData ? `, ${i.semData} sem data de entrada` : ''}</span><label class="msub">Fila<br><select id="filas-qual" class="mcampo">${FILAS_SAJ.map(f => `<option ${f === i.fila ? 'selected' : ''}>${f}</option>`).join('')}</select></label><label class="msub">Tirada em<br><input id="filas-pos" type="date" class="mcampo" value="${i.posicao}" max="${getHojeString()}"></label><button class="mb cheio" data-gravacao="filas" onclick="filasGravar()">Guardar</button><button class="mb" onclick="filasImport=null;renderFilas()">Descartar</button></div>` : ''}</section>
+                ${i ? `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:14px"><span><strong>${i.total}</strong> processos lidos${i.semData ? `, ${i.semData} sem data de entrada` : ''}</span><label class="msub">Fila<br><select id="filas-qual" class="mcampo" onchange="filasImport.fila=this.value">${FILAS_SAJ.map(f => `<option ${f === i.fila ? 'selected' : ''}>${f}</option>`).join('')}</select></label><label class="msub">Tirada em<br><input id="filas-pos" type="date" class="mcampo" onchange="filasImport.posicao=this.value" value="${i.posicao}" max="${getHojeString()}"></label><button class="mb cheio" data-gravacao="filas" onclick="filasGravar()">Guardar</button><button class="mb" onclick="filasImport=null;renderFilas()">Descartar</button></div>` : ''}</section>
                 ${com.length ? `<label class="msub">Fila <select id="filas-ver" class="mcampo" onchange="filasUI.fila=this.value;renderFilas()">${com.map(f => `<option ${f === filasUI.fila ? 'selected' : ''}>${f}</option>`).join('')}</select></label>` : '<p>Nenhuma lista guardada ainda.</p>'}
-                ${r ? `<section class="mcartao"><h3>${escapeHtml(b.fila)}: ${a.total} em ${formatarDataBrasilia(a.posicao)}, ${b.total} em ${formatarDataBrasilia(b.posicao)}</h3>
+                ${h ? `<section class="mcartao" id="filas-hoje"><h3>${escapeHtml(b.fila)}, hoje: ${h.restam.length} ${h.restam.length === 1 ? 'processo' : 'processos'}</h3>
+                    <p style="margin:0">Dos ${Object.keys(b.itens).length} da lista de ${formatarDataBrasilia(b.posicao)}, ${h.assinadas.size === 1 ? '<strong>1</strong> já teve' : `<strong>${h.assinadas.size}</strong> já tiveram`} a minuta assinada no sistema. ${h.mais90} dos que restam ${h.mais90 === 1 ? 'entrou' : 'entraram'} na fila há mais de 90 dias.</p>
+                    <p class="msub" style="margin:6px 0 0">O número baixa sozinho quando você marca a minuta como assinada. Quem entrou na fila depois da lista só aparece quando você enviar a próxima.</p></section>` : ''}
+                ${r ? `<section class="mcartao"><h3>Comparação das listas: ${a.total} em ${formatarDataBrasilia(a.posicao)}, ${b.total} em ${formatarDataBrasilia(b.posicao)}</h3>
                     ${barra('Ficaram na fila', r.ficou.length, 'var(--tinta)')}${barra('Entraram e continuam', r.entrou.length + r.voltou.length, '#ff4a1c')}${barra('Saíram com minuta assinada', r.saiuCom.length, 'var(--acento)')}${barra('Saíram sem minuta no sistema', r.saiuSem.length, '#8a9aa0')}${r.passou.length ? barra('Entraram e já saíram', r.passou.length, '#ffb7a3') : ''}
-                    <p style="margin:12px 0 0">Entrada ${a.fila === FILAS_SAJ[0] ? 'medida' : 'mínima desta fila'}: <strong>${r.porSemana} por semana</strong>. ${n90} processos da última lista entraram na fila há mais de 90 dias.</p>
+                    <p style="margin:12px 0 0">Entrada ${a.fila === FILAS_SAJ[0] ? 'medida' : 'mínima desta fila'}: <strong>${r.porSemana} por semana</strong>.</p>
                     <p class="msub" style="margin:6px 0 0">${a.fila === FILAS_SAJ[0] ? 'Inclui os que entraram e saíram entre as duas listas, reconhecidos pela minuta assinada. Quem saiu sem minuta nesse intervalo não aparece.' : 'Quem entrou e saiu entre as duas listas não aparece, e um processo pode ter só mudado de fila. Por isso, esta medida não alimenta a previsão.'}</p></section>
-                    <div class="duas">${rol('Saíram sem minuta no sistema', r.saiuSem, 'Confira: ato lançado fora do sistema, mudança de fila ou ato do Cartório.')}${rol('Ficaram na fila', r.ficou.slice().sort((x, y) => (b.itens[x] || '').localeCompare(b.itens[y] || '')), 'Dos mais antigos para os mais novos.')}${rol('Entraram e continuam', [...r.entrou, ...r.voltou], `${r.voltou.length} já estavam na lista anterior, saíram e voltaram.`)}</div>` : l.length ? `<p class="mcartao">Há só uma lista de “${escapeHtml(filasUI.fila)}” (${l[0].total} processos em ${formatarDataBrasilia(l[0].posicao)}). A comparação aparece quando você enviar a próxima.</p>` : ''}</div>`;
+                    <div class="duas">${rol('Saíram sem minuta no sistema', r.saiuSem, 'Confira: ato lançado fora do sistema, mudança de fila ou ato do Cartório.')}${rol('Ainda na fila, desde a lista anterior', antigos(r.ficou), 'Dos mais antigos para os mais novos, sem os já assinados.')}${rol('Ainda na fila, entraram depois da lista anterior', antigos([...r.entrou, ...r.voltou]), `Sem os já assinados. ${naFila(r.voltou).length} já estavam na lista anterior, saíram e voltaram.`)}${rolAss}</div>` : l.length ? `<p class="mcartao">Há só uma lista de “${escapeHtml(filasUI.fila)}” (${l[0].total} processos em ${formatarDataBrasilia(l[0].posicao)}). A comparação aparece quando você enviar a próxima.</p><div class="duas">${rol('Ainda na fila', antigos(Object.keys(b.itens)), 'Dos mais antigos para os mais novos, sem os já assinados.')}${rolAss}</div>` : ''}</div>`;
         }
 
         // ==================== RASCUNHO DO RELATÓRIO À CGJ ====================
