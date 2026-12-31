@@ -288,3 +288,12 @@ acontecem dentro do sistema.
   "Voltar a elas". "Refazer agora" põe o processo na fila com a nota no fim do comando (o
   executor só roda quando o juiz ativa) e guarda o caminho da minuta antiga em `minutaAnterior`.
 - 23/11/2026: processo que já constava do painel e volta num "Lote de processos" (ou é reposto na fila pela seleção em lote) é baixado de novo e reanalisado do zero. O pedido leva `exec.reanalise: true` e, no fim do `exec.comando`, a linha "Reanálise pedida pelo juiz: …". O card existente é reaproveitado quando não tem minuta no sistema nem lançamento (volta à etapa `fila`, com `minutaAnterior` apontando a minuta velha); se já foi lançado, aprovado para revisão ou arquivado, a reanálise abre um card novo e o antigo fica como está. Card lançado ou arquivado não bloqueia mais o cadastro do mesmo número.
+
+## Reserva do processo (`emTrabalho/`, 31/12/2026)
+
+`emTrabalho/<só os dígitos do número>` = `{ numero, dono, nome, card, desde, em }`. `dono` é `juiz` ou o usuário do assessor.
+
+- O site reserva por transação antes de criar o card ou de pôr o processo na fila. Se outra pessoa já tem a reserva, o processo fica de fora.
+- O juiz pode assumir: o processo sai da fila do assessor. Não é possível assumir enquanto o executor do assessor estiver trabalhando nele.
+- A reserva acaba quando a minuta é assinada ou lançada, ou quando o card é excluído ou arquivado.
+- Qualquer script que venha a criar card ou pôr processo na fila deve respeitar a reserva.

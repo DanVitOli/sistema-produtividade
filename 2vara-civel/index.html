@@ -9468,6 +9468,8 @@
             const jul = julgItens().find(i => i.chave === chave), mins = minutasDoProcesso(chave), cards = gabDocs().filter(p => !p.exemplo && normalizarNumeroCNJ(p.numero) === chave);
             const balcao = Object.values(pedidosBalcao).filter(p => p && normalizarNumeroCNJ(p.numeroProcesso) === chave);
             const listas = [], tempo = [];
+            const rsv = emTrabalho[chave];
+            if (rsv && !resEncerrada(chave, rsv)) listas.push(`Em trabalho com ${rsv.dono === resEu() ? 'você' : resNome(rsv)}${resDesde(rsv)}`);
             const rotM2 = i => ['julgado', 'cumprido'].includes(i.status) ? 'julgado' : i.status === 'minutado' ? 'sentença à espera de assinatura' : i.status === 'antes' ? 'julgado antes de 2026' : i.status === 'conferir' ? 'a conferir' : 'a julgar';
             if (m26) listas.push(`Meta 2 de 2026: ${rotM2(m26)}`);
             if (m27) listas.push(`Meta 2 de 2027: ${rotM2(m27)}`);
@@ -9872,6 +9874,7 @@
             if (!nota) { showNotification('Escreva o que o Claude deve mudar.', 'warning'); document.getElementById('mesa-nota')?.focus(); return; }
             if (!iniciarGravacao('mesa')) return;
             try {
+                if (!await gabReservaOk(p.numero, p.id)) return;
                 const agora = new Date().toISOString(), prox = mesaProxima(p.id), form = { ...p, etapa: 'minuta', voltar: 'refazer', voltarNota: nota }, ped = gabPedidoExec(form);
                 ped.exec.comando = gabComandoRefazer(form);
                 await gabRef(p.id).update({ ...ped, ...(p.prod?.status === 'lancar' || p.etapa === 'assinada' ? { etapa: 'minuta', 'prod/status': '' } : {}), voltar: 'refazer', voltarNota: nota, voltarEm: agora, minutaAnterior: p.exec?.arquivo || p.minutaAnterior || '', atualizadoEm: agora });
@@ -10442,6 +10445,7 @@
                 gabProcessos = snapshot.val() || {};
                 gabCarregado = true;
                 gabErroLeitura = '';
+                resAgendar();
                 for (const id of [...gab.sel]) if (!gabProcessos[id]) gab.sel.delete(id);
                 gabAtualizar();
                 if (currentView === 'mesa') mesaAtualizar();
@@ -10466,6 +10470,14 @@
                 gabAtualizar();
                 gabRedesenharListas();
             }, (error) => log('Erro ao ler gabinete/sistema', error));
+            database.ref('emTrabalho').on('value', (snapshot) => {
+                emTrabalho = snapshot.val() || {};
+                emTrabalhoLido = true;
+                resAgendar();
+                gabAtualizar();
+                gabRedesenharListas();
+                if (gab.aberto === 'lote') gabLeLote();
+            }, (error) => log('Erro ao ler emTrabalho', error));
             if (currentUser.isJuiz) database.ref('gabinete/audiencias').on('value', (snapshot) => {
                 gabAudiencias = snapshot.val() || {};
                 if (gab.aba === 'audiencias') gabAtualizar();
@@ -10491,6 +10503,87 @@
         }
         function gabDoc(id) { const p = gabProcessos[id]; return p && typeof p === 'object' ? { id, ...p } : null; }
         function gabRef(id) { return database.ref(`${gabBase()}/processos/${id}`); }
+
+        // ---------- reserva do processo (31/12/2026): juiz e assessores nunca no mesmo processo ao mesmo tempo ----------
+        // emTrabalho/<só os dígitos do número> = { numero, dono: 'juiz' ou usuário, nome, card, desde, em }
+        // Fica fora de gabinete/ porque o assessor não lê a esteira do juiz. A reserva é feita por transação ANTES de o
+        // processo entrar na esteira ou na fila: se dois tentam juntos, só um consegue. Vale enquanto o dono tiver card vivo
+        // (fora do Arquivo e não lançado) e acaba com a minuta assinada, a exclusão ou o arquivamento. O juiz pode assumir.
+        let emTrabalho = {}, emTrabalhoLido = false, resTimer = null;
+        const RES_ESPERA = 60000, RES_ESPERA_SEM_CARD = 600000;
+        function resEu() { return currentUser?.isJuiz ? 'juiz' : currentUser?.usuario; }
+        function resNome(r) { return r.dono === 'juiz' ? 'o juiz' : String(r.nome || r.dono).split(' ')[0]; }
+        function resDesde(r) { return r.desde ? ` desde ${formatarDataBrasilia(new Date(r.desde).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }))}` : ''; }
+        // a minuta daquele card já foi assinada: o dono terminou, mesmo que a sessão dele ainda não tenha soltado a reserva
+        function resEncerrada(chave, r) { return !!r?.card && minutasDoProcesso(chave).some(m => m.painelId === r.card && m.status === 'assinada'); }
+        function resDeOutro(numero) {
+            const chave = normalizarNumeroCNJ(numero), r = emTrabalho[chave];
+            return r && r.dono !== resEu() && !resEncerrada(chave, r) ? r : null;
+        }
+        async function gabReservar(numero, card, { assumirDe = '', desde = '' } = {}) {
+            const chave = normalizarNumeroCNJ(numero), eu = resEu(), agora = new Date().toISOString();
+            const t = await database.ref('emTrabalho/' + chave).transaction(v => {
+                if (v && v.dono !== eu && v.dono !== assumirDe && !resEncerrada(chave, v)) return undefined;
+                return { numero, dono: eu, nome: currentUser.nome || eu, card: card || '', desde: (v?.dono === eu && !resEncerrada(chave, v) && v.desde) || desde || agora, em: agora };
+            });
+            return t.committed ? { ok: true } : { ok: false, r: t.snapshot.val() };
+        }
+        function resSoltar(chave, card) {
+            const eu = resEu();
+            return database.ref('emTrabalho/' + chave).transaction(v => (!v ? v : v.dono === eu && (v.card || '') === (card || '') ? null : undefined));
+        }
+        // reserva ou explica por que não; ao juiz, oferece assumir
+        async function gabReservaOk(numero, card) {
+            const x = await gabReservar(numero, card);
+            if (x.ok) return true;
+            if (currentUser.isJuiz) return resAssumir(numero, x.r, card);
+            showNotification(`${numero} já está com ${resNome(x.r)}${resDesde(x.r)}. Escolha outro processo ou combine antes com ${resNome(x.r)}.`, 'warning');
+            return false;
+        }
+        async function resAssumir(numero, r, card = '') {
+            if (!currentUser?.isJuiz || !r || r.dono === 'juiz') return false;
+            const quem = resNome(r), caminho = `esteiras/${r.dono}/processos/${r.card}`;
+            const p = r.card ? (await database.ref(caminho).once('value')).val() : null;
+            const executando = () => { showNotification(`O executor de ${quem} está trabalhando em ${numero} agora. Espere terminar para assumir.`, 'warning'); return false; };
+            if (p?.execStatus === 'executando') return executando();
+            const situacao = !p ? '' : p.execStatus === 'fila' ? 'Está na fila do executor e sairá dela.' : p.exec?.arquivo || p.execStatus === 'concluido' ? 'Já há minuta pronta na esteira.' : 'Ainda não foi executado.';
+            if (!window.confirm(`${numero} está com ${quem}${resDesde(r)}. ${situacao}\n\nAssumir este processo? ${quem} não poderá mais executá-lo enquanto ele estiver com você.`)) return false;
+            if (p) {
+                // sai da fila do assessor; se o executor dele começou neste meio-tempo, desiste
+                const t = await database.ref(caminho + '/execStatus').transaction(v => (v === null ? null : v === 'fila' ? '' : undefined));
+                if (t.snapshot.val() === 'executando') return executando();
+            }
+            const x = await gabReservar(numero, card, { assumirDe: r.dono });
+            if (!x.ok) showNotification(`${numero} acabou de passar para ${resNome(x.r)}. Tente de novo.`, 'warning');
+            return x.ok;
+        }
+        async function gabLoteAssumir(numero) {
+            const r = resDeOutro(numero);
+            try { if (r) await resAssumir(numero, r); } catch (e) { avisarFalhaGravacao(e, 'Não foi possível assumir o processo'); }
+            if (gab.aberto === 'lote') gabLeLote();
+        }
+        // acerta as reservas do usuário com a esteira dele: cria a que falta e solta a que acabou
+        function resAgendar(ms = 1500) { clearTimeout(resTimer); resTimer = setTimeout(resConciliar, ms); }
+        async function resConciliar() {
+            if (!gabTemEsteira() || !database || !gabCarregado || gabErroLeitura || !emTrabalhoLido) return;
+            const eu = resEu(), vivos = new Map();
+            for (const p of gabDocs()) if (!p.exemplo && p.numero && gabCardVivo(p)) { const k = normalizarNumeroCNJ(p.numero); if (k) vivos.set(k, [...(vivos.get(k) || []), p]); }
+            let espera = 0;
+            try {
+                for (const [k, ps] of vivos) {
+                    const r = emTrabalho[k];
+                    if (r && r.dono !== eu && !resEncerrada(k, r)) continue;
+                    if (r?.dono === eu && (ps.some(p => p.id === r.card) || Date.now() - Date.parse(r.em) < RES_ESPERA)) continue;
+                    await gabReservar(ps[0].numero, ps[ps.length - 1].id, { desde: ps[ps.length - 1].criadoEm || '' });
+                }
+                for (const [k, r] of Object.entries(emTrabalho)) {
+                    if (r?.dono !== eu || vivos.has(k)) continue;
+                    const falta = (r.card ? RES_ESPERA : RES_ESPERA_SEM_CARD) - (Date.now() - Date.parse(r.em));
+                    if (falta > 0) espera = Math.max(1000, Math.min(espera || falta, falta)); else await resSoltar(k, r.card);
+                }
+            } catch (e) { log('Erro ao acertar as reservas de processos', e); }
+            if (espera) resAgendar(espera + 500);
+        }
 
         function gabColunaDe(p) {
             const prod = p.prod?.status;
@@ -11144,9 +11237,11 @@
             const naFila = cards.some(p => p.execStatus === 'fila');
             if (naFila && gabGatilhoAtivo()) return `<span class="no-print">${gabPill('⏳ na fila', 'warn', 'Na fila da esteira; o executor já foi ativado')}</span>`;
             const chave = normalizarNumeroCNJ(numero);
-            const rotulo = naFila ? '⏳ na fila · ativar' : '🤖 Minutar';
-            const titulo = naFila ? 'Já está na fila da esteira: ativa o executor' : 'Põe na fila da aba Gabinete e ativa o executor (o Claude baixa os autos, faz a FIRAC+ e a minuta)';
-            return `<button type="button" onclick="gabMinutarNumero('${escapeAttr(numero)}', '${escapeAttr(origem)}')" data-gravacao="gab-minutar-${escapeAttr(chave)}" title="${escapeAttr(titulo)}" class="no-print px-2 py-0.5 rounded text-xs font-medium ${naFila ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-cyan-700 text-white hover:bg-cyan-800'}">${rotulo}</button>`;
+            const outro = resDeOutro(numero);
+            if (outro && !currentUser.isJuiz) return `<span class="no-print">${gabPill('👤 com ' + resNome(outro), 'warn', `Em trabalho com ${resNome(outro)}${resDesde(outro)}`)}</span>`;
+            const rotulo = outro ? `👤 com ${escapeHtml(resNome(outro))} · assumir` : naFila ? '⏳ na fila · ativar' : '🤖 Minutar';
+            const titulo = outro ? `Em trabalho com ${resNome(outro)}${resDesde(outro)}. Clique para assumir.` : naFila ? 'Já está na fila da esteira: ativa o executor' : 'Põe na fila da aba Gabinete e ativa o executor (o Claude baixa os autos, faz a FIRAC+ e a minuta)';
+            return `<button type="button" onclick="gabMinutarNumero('${escapeAttr(numero)}', '${escapeAttr(origem)}')" data-gravacao="gab-minutar-${escapeAttr(chave)}" title="${escapeAttr(titulo)}" class="no-print px-2 py-0.5 rounded text-xs font-medium ${outro || naFila ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-cyan-700 text-white hover:bg-cyan-800'}">${rotulo}</button>`;
         }
         async function gabMinutarNumero(numero, origem) {
             if (!gabTemEsteira() || !database) return;
@@ -11168,11 +11263,13 @@
                         meta2: CHAVES_META2_A_JULGAR.has(chave), notas: ctx.notas };
                     const reusa = cards.find(gabReaproveitavel);
                     const pedido = cards.length ? gabPedidoReanalise(p, '') : gabPedidoExec(p, '');
+                    const novoRef = reusa ? null : database.ref(`${gabBase()}/processos`).push();
+                    if (!await gabReservaOk(num, reusa ? reusa.id : novoRef.key)) return;
                     if (reusa) {
                         await gabRef(reusa.id).update({ ...p, ...pedido, etapa: 'fila', atoGerado: '', voltar: '', voltarNota: '', voltarEm: '', arquivado: null,
                             atualizadoEm: agora, minutaAnterior: reusa.exec?.arquivo || reusa.minutaAnterior || '', lancarStatus: '' });
                     } else {
-                        await database.ref(`${gabBase()}/processos`).push().set({ ...p, ...pedido, origem: { tipo: origem === 'meta2' ? 'meta2' : 'lista', pedidoBalcaoId: '' },
+                        await novoRef.set({ ...p, ...pedido, origem: { tipo: origem === 'meta2' ? 'meta2' : 'lista', pedidoBalcaoId: '' },
                             exemplo: false, criadoEm: agora, atualizadoEm: agora });
                     }
                 }
@@ -11518,6 +11615,7 @@
                     ${gab.modoLote ? `<input type="checkbox" ${sel ? 'checked' : ''} onclick="event.stopPropagation(); gabAlternaSel('${id}', this.checked)" aria-label="Selecionar ${escapeHtml(p.numero || '')}">` : ''}
                 </div>
                 ${p.classe ? `<div class="text-xs text-gray-600">${escapeHtml(p.classe)}</div>` : ''}
+                ${gabCardVivo(p) && resDeOutro(p.numero) ? gabPill('👤 com ' + resNome(resDeOutro(p.numero)), 'crit', 'Outra pessoa está com este processo: ele não vai para a fila por aqui') : ''}
                 ${gabTagsHTML(p, c)}
                 ${gabDetalheCartao(p, c)}
                 ${gabSisHTML(p)}
@@ -11615,9 +11713,10 @@
             if (!lista.length) { showNotification('Os processos selecionados já estão na fila ou em execução.', 'info'); return; }
             if (!iniciarGravacao('gab-lote-fila')) return;
             const loteId = lista.length > 1 ? 'lote-' + new Date().toISOString().slice(0, 16).replace(/\D/g, '') : '';
-            let ok = 0, ultimoErro = null;
+            let ok = 0, comOutro = 0, ultimoErro = null;
             try {
                 for (const p of lista) {
+                    try { if (!await gabReservaOk(p.numero, p.id)) { comOutro++; continue; } } catch (e) { ultimoErro = e; continue; }
                     const extra = gabReaproveitavel(p) ? { etapa: 'fila', atoGerado: '', voltar: '', voltarNota: '', voltarEm: '', minutaAnterior: p.exec?.arquivo || p.minutaAnterior || '' } : {};
                     try { await gabRef(p.id).update({ ...gabPedidoReanalise(p, loteId), ...extra, atualizadoEm: new Date().toISOString() }); ok++; }
                     catch (e) { ultimoErro = e; }
@@ -11626,7 +11725,8 @@
                 if (ok) { try { ativou = await gabPedirExecutor(); } catch (e) { ultimoErro = e; } }
                 gab.sel.clear(); gab.modoLote = false;
                 if (ultimoErro && ok < lista.length) avisarFalhaGravacao(ultimoErro, `${ok} de ${lista.length} foram para a fila`);
-                else showNotification(`${gabPlural(ok, 'processo na fila', 'processos na fila')}${ativou ? ' · executor ativado (começa em até 5 min)' : ' · já havia um pedido ao executor'}.`, 'success');
+                else if (!ok) showNotification('Nenhum processo foi para a fila: já estão em trabalho com outra pessoa.', 'warning');
+                else showNotification(`${gabPlural(ok, 'processo na fila', 'processos na fila')}${comOutro ? ` · ${comOutro} de fora, em trabalho com outra pessoa` : ''}${ativou ? ' · executor ativado (começa em até 5 min)' : ' · já havia um pedido ao executor'}.`, 'success');
             } finally {
                 encerrarGravacao('gab-lote-fila');
                 gabRenderCorpo();
@@ -11866,6 +11966,7 @@
                 gab.form.voltar = 'refazer';
                 const id = await gabGravarForm();
                 if (!id) return;
+                if (!await gabReservaOk(gab.form.numero, id)) return;
                 const atual = gabDoc(id) || {};
                 const pedido = gabPedidoExec({ ...atual, ...gab.form });
                 pedido.exec.comando = gabComandoRefazer({ ...atual, ...gab.form });
@@ -11986,8 +12087,12 @@
             const antesV = idAtual ? gabDoc(idAtual) : null;
             if (dados.voltar && (dados.voltar !== antesV?.voltar || !antesV?.voltarEm)) dados.voltarEm = dados.atualizadoEm;
             dados.voltarNota = String(dados.voltarNota || '').slice(0, 2000);
-            if (idAtual) { await gabRef(idAtual).update(dados); return idAtual; }
+            if (idAtual) {
+                if (normalizarNumeroCNJ(antesV?.numero) !== normalizarNumeroCNJ(f.numero) && !await gabReservaOk(f.numero, idAtual)) return null;
+                await gabRef(idAtual).update(dados); return idAtual;
+            }
             const ref = database.ref(`${gabBase()}/processos`).push();
+            if (!await gabReservaOk(f.numero, ref.key)) return null;
             await ref.set({ ...dados, exemplo: false, criadoEm: dados.atualizadoEm, execStatus: '' });
             gab.aberto = ref.key;
             return ref.key;
@@ -12025,6 +12130,7 @@
             try {
                 const id = await gabGravarForm();
                 if (!id) return;
+                if (!await gabReservaOk(gab.form.numero, id)) return;
                 const atual = gabDoc(id);
                 if (atual?.execStatus !== 'fila') await gabRef(id).update(gabPedidoExec({ ...gab.form }));
                 let ativou = false;
@@ -12267,12 +12373,12 @@
                 const rodando = mesmos.find(p => p.execStatus === 'executando');
                 const reusa = rodando ? null : mesmos.find(gabReaproveitavel);
                 const nota = !mesmos.length ? '' : reusa ? 'já no painel: baixa de novo e reanalisa' : 'já lançado antes: card novo, baixa de novo e reanalisa';
-                const repetidas = r.ok ? minutasRepetidas(numero) : [];
-                gab.loteItens.push({ numero, rep: repetidas.length ? 'confira, já tem ' + repetidaTexto(repetidas) : '', problema: !r.ok ? r.motivo : rodando ? 'em execução agora: fica de fora' : '', reusa: reusa ? reusa.id : '', reanalise: !!mesmos.length, nota });
+                const repetidas = r.ok ? minutasRepetidas(numero) : [], outro = r.ok ? resDeOutro(numero) : null;
+                gab.loteItens.push({ numero, rep: repetidas.length ? 'confira, já tem ' + repetidaTexto(repetidas) : '', problema: !r.ok ? r.motivo : rodando ? 'em execução agora: fica de fora' : outro ? `com ${resNome(outro)}${resDesde(outro)}: fica de fora` : '', assumir: !!outro && !rodando && currentUser.isJuiz, reusa: reusa ? reusa.id : '', reanalise: !!mesmos.length, nota });
             }
             const validos = gab.loteItens.filter(i => !i.problema);
             const previa = document.getElementById('gab-lote-previa');
-            if (previa) previa.innerHTML = gab.loteItens.map(i => `<li class="flex justify-between gap-2 text-sm"><span class="font-mono">${escapeHtml(i.numero)}</span><span class="${i.problema ? 'text-red-600' : i.reanalise || i.rep ? 'text-amber-700' : 'text-green-700'}">${escapeHtml(i.problema || [i.rep, i.nota].filter(Boolean).join('; ') || 'ok')}</span></li>`).join('');
+            if (previa) previa.innerHTML = gab.loteItens.map(i => `<li class="flex justify-between gap-2 text-sm"><span class="font-mono">${escapeHtml(i.numero)}</span><span class="${i.problema ? 'text-red-600' : i.reanalise || i.rep ? 'text-amber-700' : 'text-green-700'}">${escapeHtml(i.problema || [i.rep, i.nota].filter(Boolean).join('; ') || 'ok')}${i.assumir ? ` <button type="button" class="underline text-cyan-800" onclick="gabLoteAssumir('${escapeAttr(i.numero)}')">Assumir</button>` : ''}</span></li>`).join('');
             const resumo = document.getElementById('gab-lote-resumo');
             const nRe = validos.filter(i => i.reanalise).length;
             if (resumo) resumo.textContent = gab.loteItens.length ? `${gabPlural(gab.loteItens.length, 'número encontrado', 'números encontrados')} · ${validos.length} ${validos.length === 1 ? 'vai' : 'vão'} para o lote${nRe ? ` (${nRe} já ${nRe === 1 ? 'constava' : 'constavam'} do painel: ${nRe === 1 ? 'será baixado e reanalisado' : 'serão baixados e reanalisados'} do zero)` : ''}` : 'Nenhum número encontrado ainda.';
@@ -12337,12 +12443,17 @@
             const loteId = l.executar && validos.length > 1 ? 'lote-' + agora.slice(0, 16).replace(/\D/g, '') : '';
             const base = { ...gabVazio(), especie: l.especie, materia: l.materia, esforco: Number(l.esforco) || 3, rigor: l.rigor,
                 biblio: !!l.biblio, juris: !!l.juris, meta2: !!l.meta2, notas: String(l.notas || '').trim() };
+            const comOutro = [];
             let ok = 0, ultimoErro = null, ativou = false;
             try {
                 for (const item of validos) {
                     const p = { ...base, numero: item.numero };
                     const pedido = item.reanalise ? gabPedidoReanalise(p, loteId) : gabPedidoExec(p, loteId);
                     try {
+                        // reserva na hora de gravar: quem foi pego por outra pessoa depois da prévia fica de fora
+                        const novoRef = item.reusa ? null : database.ref(`${gabBase()}/processos`).push();
+                        const res = await gabReservar(item.numero, item.reusa || novoRef.key);
+                        if (!res.ok) { comOutro.push(`${item.numero} (com ${resNome(res.r)})`); continue; }
                         if (item.reusa) {
                             // card já existente e sem minuta no sistema: volta à fila com as opções do lote e a ordem de reanálise
                             const antes = gabDoc(item.reusa) || {};
@@ -12353,7 +12464,7 @@
                         } else {
                             const dados = { ...p, origem: { tipo: 'lote', pedidoBalcaoId: '' }, exemplo: false, criadoEm: agora, atualizadoEm: agora, execStatus: '' };
                             if (l.executar) Object.assign(dados, pedido);
-                            await database.ref(`${gabBase()}/processos`).push().set(dados);
+                            await novoRef.set(dados);
                         }
                         ok++;
                     } catch (e) { ultimoErro = e; break; }
@@ -12362,9 +12473,10 @@
             } finally {
                 encerrarGravacao('gab-lote');
             }
-            if (ultimoErro && ok < validos.length) { avisarFalhaGravacao(ultimoErro, `${ok} de ${validos.length} processos adicionados`); gabLeLote(); return; }
+            if (ultimoErro && ok + comOutro.length < validos.length) { avisarFalhaGravacao(ultimoErro, `${ok} de ${validos.length} processos adicionados`); gabLeLote(); return; }
             gabFechar();
-            showNotification(`${gabPlural(ok, 'processo adicionado', 'processos adicionados')}${l.executar ? ' à fila de execução' : ''}${l.executar && l.agora ? (ativou ? ' · executor ativado' : ' · já havia um pedido ao executor') : ''}.`, 'success');
+            if (comOutro.length) window.alert(`Ficaram de fora do lote, porque outra pessoa acabou de pegar:\n\n${comOutro.join('\n')}`);
+            if (ok) showNotification(`${gabPlural(ok, 'processo adicionado', 'processos adicionados')}${l.executar ? ' à fila de execução' : ''}${l.executar && l.agora ? (ativou ? ' · executor ativado' : ' · já havia um pedido ao executor') : ''}.`, 'success');
         }
 
         document.addEventListener('keydown', (e) => {
