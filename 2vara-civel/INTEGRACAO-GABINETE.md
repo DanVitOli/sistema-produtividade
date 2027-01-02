@@ -299,3 +299,11 @@ acontecem dentro do sistema.
 - O juiz pode assumir: o processo sai da fila do assessor. Não é possível assumir enquanto o executor do assessor estiver trabalhando nele.
 - A reserva acaba quando a minuta é assinada ou lançada, ou quando o card é excluído ou arquivado.
 - Qualquer script que venha a criar card ou pôr processo na fila deve respeitar a reserva.
+
+### `juizoProativo/` (Juízo Proativo 2027, 01/01/2027)
+Painel que substituiu a aba Acompanhamento (só no menu do juiz). O executor não grava aqui.
+- `lancamentos/<id>` = {data, n{campo:número}, por, em}: números oficiais do painel do TJAL, lançados pelo juiz. Pode vir só parte; vale o último valor de cada campo. A pontuação sai só daqui, nunca das listas do sistema.
+- `criterios` = {ind{demanda|congest|julgados|antigos|ideal|parados:{pts, ini, meta}}, corte, ato, em, por}. Sem este nó valem os de 2026 (Resolução TJAL 08/2023 e Ato Conjunto 04/2026, grupo 6), como referência provisória.
+- `atividades/<id>` = {k, data, pontos, sit, obs}: pontos extras, Prêmio CNJ e perdas, com os tetos de `PRO_ATIV`.
+- `barreiras/{m1,m2,demais,dez}` = "sim" | "nao"; `foraDez/<chave>` = {motivo, em, por}: fora da contagem dos 10 anos.
+- As listas nominais (`proProcessos()`) vêm do Acervo da unidade, das minutas, da Meta 2 de 2027 e das Filas do SAJ.

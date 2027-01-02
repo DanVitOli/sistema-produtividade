@@ -1026,306 +1026,8 @@
         </div>
     </div>
 
-    <!-- Módulo Metas -->
-    <div id="metas-view" class="hidden">
-        <!-- Seletor de Meta -->
-        <div class="bg-white rounded-lg shadow-md p-4 mb-6 no-print">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <i data-lucide="target" class="h-6 w-6 text-gray-600"></i>
-                    <span class="text-sm font-medium text-gray-600">Selecionar Meta:</span>
-                    <select id="seletor-meta" onchange="trocarMeta(this.value)" class="border border-gray-300 rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white min-w-64">
-                        <option value="improbidade">Meta 4 - Improbidade Administrativa</option>
-                        <option value="acoes_coletivas">Meta 6 - Ações Coletivas</option>
-                        <option value="mais_dez_anos">Meta - Processos + 10 Anos</option>
-                        <option value="saude">Meta - Saúde</option>
-                    </select>
-                </div>
-                <div id="meta-prazo-badge" class="text-sm text-gray-500">
-                    <!-- Preenchido pelo JavaScript -->
-                </div>
-            </div>
-        </div>
-
-        <!-- Dashboard da Meta -->
-        <div id="metas-dashboard" class="mb-6">
-            <!-- Será preenchido pelo JavaScript -->
-        </div>
-
-        <!-- Abas de Navegação das Metas -->
-        <div class="bg-white rounded-lg shadow-md mb-6 no-print">
-            <div class="border-b border-gray-200">
-                <nav class="flex -mb-px" id="metas-tabs">
-                    <button onclick="mudarAbaMetas('lista')" id="tab-metas-lista" class="metas-tab px-6 py-3 text-sm font-medium border-b-2 border-amber-500 text-amber-600">
-                        <i data-lucide="list" class="h-4 w-4 mr-2 inline"></i>
-                        Lista de Processos
-                    </button>
-                    <button onclick="mudarAbaMetas('cadastro')" id="tab-metas-cadastro" class="metas-tab px-6 py-3 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300">
-                        <i data-lucide="plus-circle" class="h-4 w-4 mr-2 inline"></i>
-                        Cadastrar Processo
-                    </button>
-                    <button onclick="mudarAbaMetas('relatorios')" id="tab-metas-relatorios" class="metas-tab px-6 py-3 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300">
-                        <i data-lucide="bar-chart" class="h-4 w-4 mr-2 inline"></i>
-                        Relatórios
-                    </button>
-                    <button onclick="mudarAbaMetas('importar')" id="tab-metas-importar" class="metas-tab px-6 py-3 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300">
-                        <i data-lucide="upload" class="h-4 w-4 mr-2 inline"></i>
-                        Importar XLSX
-                    </button>
-                </nav>
-            </div>
-        </div>
-
-        <!-- Lista de Processos da Meta -->
-        <div id="metas-aba-lista" class="bg-white rounded-lg shadow-md p-6 mb-6">
-            <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center">
-                    <i data-lucide="scale" class="h-6 w-6 text-amber-600 mr-2"></i>
-                    <h2 id="titulo-lista-metas" class="text-xl font-semibold text-gray-800">Processos da Meta</h2>
-                </div>
-            </div>
-
-            <!-- Filtros -->
-            <div class="flex flex-wrap gap-2 mb-4">
-                <input type="text" id="filtro-metas-processo" placeholder="Buscar por nº do processo" class="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 min-w-48" oninput="renderListaMetas()">
-                <select id="filtro-metas-status" class="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" onchange="renderListaMetas()">
-                    <option value="">Todos os status</option>
-                    <option value="em_andamento">Em Andamento</option>
-                    <option value="baixado">Baixado</option>
-                    <option value="suspenso">Suspenso</option>
-                    <option value="sobrestado">Sobrestado</option>
-                    <option value="arquivado">Arquivado</option>
-                </select>
-                <select id="filtro-metas-fase" class="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" onchange="renderListaMetas()">
-                    <option value="">Todas as fases</option>
-                    <!-- Opções preenchidas dinamicamente pelo JavaScript -->
-                </select>
-                <select id="filtro-metas-parado" class="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" onchange="renderListaMetas()">
-                    <option value="">Movimentação</option>
-                    <option value="30">Parados há 30 dias ou mais</option>
-                    <option value="60">Parados há +60 dias</option>
-                    <option value="90">Parados há +90 dias</option>
-                </select>
-                <button onclick="limparFiltrosMetas()" class="bg-gray-500 text-white px-3 py-2 rounded-md hover:bg-gray-600 transition-colors text-sm">
-                    <i data-lucide="x" class="h-3 w-3 mr-1 inline"></i>
-                    Limpar
-                </button>
-            </div>
-
-            <div id="metas-lista-processos">
-                <!-- Será preenchido pelo JavaScript -->
-            </div>
-        </div>
-
-        <!-- Cadastro de Processo -->
-        <div id="metas-aba-cadastro" class="bg-white rounded-lg shadow-md p-6 mb-6 hidden">
-            <div class="flex items-center mb-6">
-                <i data-lucide="plus-circle" class="h-6 w-6 text-amber-600 mr-2"></i>
-                <h2 class="text-xl font-semibold text-gray-800">Cadastrar Processo na Meta</h2>
-            </div>
-
-            <div class="grid md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Número do Processo *</label>
-                    <input type="text" id="meta-processo-numero" onblur="formatarCampoCNJ(this)" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="Ex: 0000000-00.0000.8.02.0000">
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Status *</label>
-                    <select id="meta-processo-status" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500">
-                        <option value="em_andamento">Em Andamento</option>
-                        <option value="baixado">Baixado</option>
-                        <option value="suspenso">Suspenso</option>
-                        <option value="sobrestado">Sobrestado</option>
-                        <option value="arquivado">Arquivado</option>
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Fase Processual *</label>
-                    <select id="meta-processo-fase" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500">
-                        <option value="">Selecione a fase</option>
-                        <!-- Opções preenchidas dinamicamente pelo JavaScript -->
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Data da Última Movimentação *</label>
-                    <input type="date" id="meta-processo-ultima-mov" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500">
-                </div>
-
-                <div class="md:col-span-2">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Observações / Pendências</label>
-                    <textarea id="meta-processo-observacoes" rows="3" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="Anotações sobre o processo, pendências, etc..."></textarea>
-                </div>
-            </div>
-
-            <button onclick="cadastrarProcessoMeta()" data-gravacao="processo-meta" class="w-full mt-4 bg-amber-600 text-white py-3 px-4 rounded-md hover:bg-amber-700 transition-colors font-medium">
-                <i data-lucide="plus" class="h-5 w-5 mr-2 inline"></i>
-                Cadastrar Processo
-            </button>
-        </div>
-
-        <!-- Relatórios da Meta -->
-        <div id="metas-aba-relatorios" class="bg-white rounded-lg shadow-md p-6 mb-6 hidden">
-            <div class="flex items-center justify-between mb-6">
-                <div class="flex items-center">
-                    <i data-lucide="bar-chart" class="h-6 w-6 text-amber-600 mr-2"></i>
-                    <h2 class="text-xl font-semibold text-gray-800">Relatórios da Meta</h2>
-                </div>
-                <button onclick="window.print()" class="bg-gray-500 text-white px-4 py-2 rounded-md hover:bg-gray-600 transition-colors text-sm no-print">
-                    <i data-lucide="printer" class="h-4 w-4 mr-1 inline"></i>
-                    Imprimir
-                </button>
-            </div>
-
-            <div id="metas-relatorio-content">
-                <!-- Será preenchido pelo JavaScript -->
-            </div>
-        </div>
-
-        <!-- Importar Processos do XLSX -->
-        <div id="metas-aba-importar" class="bg-white rounded-lg shadow-md p-6 mb-6 hidden">
-            <div class="flex items-center mb-6">
-                <i data-lucide="upload" class="h-6 w-6 text-amber-600 mr-2"></i>
-                <h2 class="text-xl font-semibold text-gray-800">Importar Processos de Arquivo Excel</h2>
-            </div>
-
-            <div class="space-y-6">
-                <!-- Instruções -->
-                <div class="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                    <h3 class="font-medium text-amber-800 mb-2">📋 Instruções</h3>
-                    <ul class="text-sm text-amber-700 space-y-1">
-                        <li>• O arquivo deve estar no formato <strong>.xlsx</strong> ou <strong>.xls</strong></li>
-                        <li>• Os números dos processos devem estar em uma coluna do arquivo</li>
-                        <li>• Formato esperado: 0000000-00.0000.0.00.0000</li>
-                        <li>• Processos já cadastrados serão ignorados automaticamente</li>
-                    </ul>
-                </div>
-
-                <!-- Upload do arquivo -->
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">1. Selecione o arquivo Excel</label>
-                    <div class="flex items-center gap-4">
-                        <input type="file" id="meta-arquivo-xlsx" accept=".xlsx,.xls" class="hidden" onchange="carregarArquivoXLSX(event)">
-                        <button onclick="document.getElementById('meta-arquivo-xlsx').click()" class="bg-amber-600 text-white px-4 py-2 rounded-md hover:bg-amber-700 transition-colors">
-                            <i data-lucide="file-spreadsheet" class="h-4 w-4 mr-2 inline"></i>
-                            Selecionar Arquivo
-                        </button>
-                        <span id="meta-arquivo-nome" class="text-gray-600 text-sm">Nenhum arquivo selecionado</span>
-                    </div>
-                </div>
-
-                <!-- Mapeamento de colunas -->
-                <div id="meta-selecao-coluna" class="hidden">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">2. Mapeie as colunas do arquivo</label>
-                    <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-3">
-                        <div class="grid md:grid-cols-4 gap-4">
-                            <div>
-                                <label class="block text-xs text-gray-600 mb-1">Coluna: Número do Processo *</label>
-                                <select id="meta-coluna-processo" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" onchange="atualizarPreviewImportacao()">
-                                    <option value="">Selecione...</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-xs text-gray-600 mb-1">Coluna: Classe</label>
-                                <select id="meta-coluna-classe" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" onchange="atualizarPreviewImportacao()">
-                                    <option value="">Não importar</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-xs text-gray-600 mb-1">Coluna: Situação</label>
-                                <select id="meta-coluna-situacao" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" onchange="atualizarPreviewImportacao()">
-                                    <option value="">Não importar</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-xs text-gray-600 mb-1">Coluna: Última Movimentação</label>
-                                <select id="meta-coluna-movimentacao" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" onchange="atualizarPreviewImportacao()">
-                                    <option value="">Não importar (fica em branco)</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="text-xs text-gray-500">
-                            💡 O sistema tentará detectar as colunas automaticamente pelo nome do cabeçalho.
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Mapeamento de valores de situação -->
-                <div id="meta-mapeamento-situacao" class="hidden">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">3. Mapeamento de Situação → Status</label>
-                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                        <div class="text-xs text-blue-700 mb-3">
-                            Configure como os valores da coluna "Situação" serão convertidos para o status do sistema:
-                        </div>
-                        <div id="meta-mapeamento-valores" class="space-y-2">
-                            <!-- Será preenchido pelo JavaScript -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Preview dos dados -->
-                <div id="meta-preview-container" class="hidden">
-                    <div class="flex items-center justify-between mb-2">
-                        <label class="block text-sm font-medium text-gray-700">4. Prévia dos processos encontrados</label>
-                        <button onclick="atualizarPreviewImportacao()" class="text-xs text-amber-600 hover:text-amber-800 flex items-center gap-1">
-                            <i data-lucide="refresh-cw" class="h-3 w-3"></i>
-                            Revalidar
-                        </button>
-                    </div>
-                    <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 max-h-64 overflow-y-auto">
-                        <div id="meta-preview-lista" class="space-y-1 text-sm">
-                            <!-- Será preenchido pelo JavaScript -->
-                        </div>
-                    </div>
-                    <div id="meta-preview-stats" class="mt-2 text-sm text-gray-600">
-                        <!-- Será preenchido pelo JavaScript -->
-                    </div>
-                </div>
-
-                <!-- Opções de importação (fase padrão) -->
-                <div id="meta-opcoes-importacao" class="hidden">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">5. Fase processual padrão</label>
-                    <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                        <div class="text-xs text-gray-600 mb-2">
-                            Defina a fase inicial para os processos importados:
-                        </div>
-                        <select id="meta-import-fase" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500">
-                            <!-- Opções preenchidas dinamicamente pelo JavaScript -->
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Botão de importação -->
-                <div id="meta-botao-importar" class="hidden">
-                    <button onclick="executarImportacaoMeta()" data-gravacao="importacao-meta" class="w-full bg-green-600 text-white py-3 px-4 rounded-md hover:bg-green-700 transition-colors font-medium">
-                        <i data-lucide="download" class="h-5 w-5 mr-2 inline"></i>
-                        Importar Processos
-                    </button>
-                </div>
-
-                <!-- Progresso da importação -->
-                <div id="meta-progresso-importacao" class="hidden">
-                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                        <div class="flex items-center mb-2">
-                            <div class="loading-spinner mr-3" style="width: 20px; height: 20px; border-width: 2px;"></div>
-                            <span class="text-blue-800 font-medium">Importando processos...</span>
-                        </div>
-                        <div class="bg-blue-200 rounded-full h-2 overflow-hidden">
-                            <div id="meta-progresso-barra" class="bg-blue-600 h-full transition-all duration-300" style="width: 0%"></div>
-                        </div>
-                        <div id="meta-progresso-texto" class="text-xs text-blue-700 mt-1">0 de 0</div>
-                    </div>
-                </div>
-
-                <!-- Resultado da importação -->
-                <div id="meta-resultado-importacao" class="hidden">
-                    <!-- Será preenchido pelo JavaScript -->
-                </div>
-            </div>
-        </div>
-    </div>
+    <!-- Módulo Juízo Proativo (01/01/2027; apenas juiz) -->
+    <div id="proativo-view" class="hidden"></div>
 
     <!-- Modal de Edição de Processo da Meta -->
     <div id="modal-edicao-processo-meta" class="hidden modal-overlay no-print" onclick="event.target === this && fecharModalEdicaoProcessoMeta()">
@@ -3012,7 +2714,7 @@
             balcao: 'Balcão Virtual',
             calendario: 'Calendário',
             relatorios: 'Relatórios',
-            metas: 'Acompanhamento de Metas',
+            proativo: 'Juízo Proativo 2027',
             meta180: 'Processos Parados — 180 a 60 dias',
             meta2: 'Meta 2 — Julgamento de Antigos',
             acervo: 'Acervo do Gabinete',
@@ -3032,7 +2734,7 @@
             historico: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="7.5" r="6"/><path d="M7.5 4v3.5l2.5 1.5"/></svg>',
             meta180: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 13.5V2.5h8l-2 2.5 2 2.5H3"/></svg>',
             meta2: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13h11M4.5 13V7M7.5 13V4M10.5 13V9"/></svg>',
-            metas: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="7.5" r="6"/><circle cx="7.5" cy="7.5" r="2.5"/></svg>',
+            proativo: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="7.5" r="6"/><circle cx="7.5" cy="7.5" r="2.5"/></svg>',
             balcao: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 8l2-5h8l2 5v4.5h-12z"/><path d="M1.5 8h4a2 2 0 0 0 4 0h4"/></svg>',
             calendario: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="2.5" width="12" height="11" rx="1.5"/><path d="M1.5 6h12M5 1v3M10 1v3"/></svg>',
             relatorios: '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13V8M5.75 13V2M9.5 13V5.5M13.25 13V9.5"/></svg>',
@@ -3065,7 +2767,7 @@
             html += itemNav('planocgj', 'Plano CGJ');
             if (currentUser.isJuiz) html += itemNav('relcgj', 'Relatório à CGJ') + itemNav('filas', 'Filas do SAJ');
             if (currentUser.isJuiz) {
-                html += itemNav('metas', 'Acompanhamento');
+                html += itemNav('proativo', 'Juízo Proativo');
             }
 
             html += '<div class="grupo">Atendimento</div>';
@@ -3216,9 +2918,12 @@
                     case 'balcao':
                         renderBalcaoVirtual();
                         break;
-                    case 'metas':
-                        renderMetasProcessos();
+                    case 'proativo':
+                        renderProativo();
                         break;
+                    case 'metas': // tela retirada em 01/01/2027: o endereço antigo abre o Juízo Proativo
+                        showView('proativo');
+                        return;
                     case 'meta180':
                         renderMeta180();
                         break;
@@ -3294,7 +2999,7 @@
                 if (currentView === 'planocgj') renderPlanoCgj();
                 if (currentView === 'dashboard') renderDashboard();
                 if (currentView === 'gabinete') gabAtualizar();
-                if (currentView === 'filas') renderFilas();
+                if (currentView === 'filas') renderFilas(); proAtualizar();
                 if (typeof agendarSnapshotPainel === 'function') agendarSnapshotPainel();
             }, (e) => log('Erro ao ler acervoUnidade', e));
         }
@@ -8330,7 +8035,7 @@
                 if (currentView === 'planocgj') renderPlanoCgj();
                 if (currentView === 'dashboard') renderDashboard();
                 if (currentView === 'gabinete') gabAtualizar();
-                if (currentView === 'filas') renderFilas();
+                if (currentView === 'filas') renderFilas(); proAtualizar();
                 if (typeof agendarSnapshotPainel === 'function') agendarSnapshotPainel();
             }, (e) => log('Erro ao ler meta2Listas', e));
         }
@@ -10086,10 +9791,11 @@
         }
         // ---------- processos da fila, com seleção para minutar (01/01/2027) ----------
         const FILAS_SITS = [['livres', 'Livres para minutar'], ['pronta', 'Com minuta pronta, a revisar'], ['assinar', 'À espera de assinatura'], ['fila', 'Na fila do executor'], ['outro', 'Com assessor'], ['midia', 'Depende de ouvir a mídia'], ['', 'Todas as situações']];
-        function filasLinhas(lista, hoje) {
-            const cards = new Map(), idx = fichaIndice();
+        // em que pé o processo está na esteira, na reserva e nas minutas (Filas do SAJ e Juízo Proativo)
+        function situacaoNaEsteira() {
+            const cards = new Map();
             for (const p of gabDocs()) if (!p.exemplo && p.numero && gabCardVivo(p)) { const k = normalizarNumeroCNJ(p.numero); cards.set(k, [...(cards.get(k) || []), p]); }
-            const situa = (k, entrada) => {
+            return (k, entrada) => {
                 const outro = resDeOutro(k), ps = cards.get(k) || [];
                 if (outro) return { s: 'outro', t: resDesde(outro).trim() };
                 if (ps.some(p => p.execStatus === 'executando')) return { s: 'fila', t: 'O executor está trabalhando' };
@@ -10101,6 +9807,9 @@
                 if (ps.some(gabOuvirMidia)) return { s: 'midia', t: 'Depende de ouvir a mídia' };
                 return { s: 'livres', t: '' };
             };
+        }
+        function filasLinhas(lista, hoje) {
+            const idx = fichaIndice(), situa = situacaoNaEsteira();
             return hoje.restam.map(k => ({ k, numero: idx.get(k)?.numero || filasNumero(k), classe: lista.classes?.[k] || idx.get(k)?.classe || '', origem: lista.origens?.[k] || '', data: lista.itens[k] || '', ...situa(k, lista.itens[k]) }))
                 .sort((x, y) => (x.data || '9').localeCompare(y.data || '9') || x.k.localeCompare(y.k));
         }
@@ -10121,13 +9830,14 @@
         // os mais antigos da lista filtrada, no lugar da seleção anterior
         function filasMarcarAntigos(n) { filasUI.sel = new Set(filasVisiveis.filter(i => i.s === 'livres').slice(0, n).map(i => i.k)); renderFilas(); }
         function filasFiltro(campo, v) { filasUI[campo] = v; filasUI.sel.clear(); renderFilas(); }
-        function filasMinutar() {
+        function filasMinutar() { loteAbrirCom(filasVisiveis.filter(i => filasUI.sel.has(i.k)).map(i => i.numero), 'filas'); }
+        // abre o "Lote de processos" já preenchido, em qualquer tela
+        function loteAbrirCom(nums, origem) {
             if (!gabCarregado) { showNotification('A esteira do gabinete ainda está carregando. Tente de novo em instantes.', 'info'); return; }
-            const nums = filasVisiveis.filter(i => filasUI.sel.has(i.k)).map(i => i.numero);
             if (!nums.length) return;
             if (!document.getElementById('gab-gaveta')) { const g = document.createElement('div'); g.id = 'gab-gaveta'; document.body.appendChild(g); }
             gabAbrirLote();
-            Object.assign(gab.lote, { texto: nums.join('\n'), materia: 'auto', origem: 'filas' });
+            Object.assign(gab.lote, { texto: nums.join('\n'), materia: 'auto', origem });
             gabRenderLote();
         }
         function filasListaHTML(b, h, a) {
@@ -10186,6 +9896,256 @@
                     <p style="margin:12px 0 0">Entrada ${a.fila === FILAS_SAJ[0] ? 'medida' : 'mínima desta fila'}: <strong>${r.porSemana} por semana</strong>.</p>
                     <p class="msub" style="margin:6px 0 0">${a.fila === FILAS_SAJ[0] ? 'Inclui os que entraram e saíram entre as duas listas, reconhecidos pela minuta assinada. Quem saiu sem minuta nesse intervalo não aparece.' : 'Quem entrou e saiu entre as duas listas não aparece, e um processo pode ter só mudado de fila. Por isso, esta medida não alimenta a previsão.'}</p></section>
                     <div class="duas">${rol('Saíram sem minuta no sistema', r.saiuSem, 'Confira: ato lançado fora do sistema, mudança de fila ou ato do Cartório.')}${rolAss}</div>` : l.length ? `<p class="mcartao">Há só uma lista de “${escapeHtml(filasUI.fila)}” (${l[0].total} processos em ${formatarDataBrasilia(l[0].posicao)}). A comparação aparece quando você enviar a próxima.</p><div class="duas">${rolAss}</div>` : ''}</div>`;
+        }
+
+        // ==================== JUÍZO PROATIVO (01/01/2027; substituiu a aba Acompanhamento) ====================
+        // Aferição Padronizada do TJAL: Resolução 08/2023 e Ato Normativo Conjunto 04/2026 (grupo 6, 2ª entrância não criminal).
+        // A pontuação sai SÓ dos números oficiais lançados pelo juiz (painel do TJAL). As listas do sistema servem para agir,
+        // nunca para estimar indicador. Os critérios de 2026 valem como referência até sair o ato de 2027 (editáveis na tela).
+        // juizoProativo/ = { criterios, lancamentos/<id>, atividades/<id>, barreiras/{m1,m2,demais,dez}, foraDez/<chave> }
+        const PRO_INICIO = '2026-12-20', PRO_FIM = '2027-12-19', PRO_PREMIO = '2027-07-31';
+        const PRO_IND = [
+            { k: 'demanda', r: 'Atendimento à demanda', pts: 10, meta: 100, ini: 95, maior: true, form: 'baixados ÷ casos novos', campos: ['novos', 'baixados'] },
+            { k: 'congest', r: 'Congestionamento de conhecimento líquido', pts: 15, meta: 45, ini: 60, form: '(pendentes − suspensos) ÷ (baixados + pendentes − suspensos), só conhecimento', campos: ['cPend', 'cSusp', 'cBaix'] },
+            { k: 'julgados', r: 'Produtividade de julgados', pts: 10, meta: 100, ini: 95, maior: true, form: 'julgados ÷ casos novos', campos: ['novos', 'julgados'] },
+            { k: 'antigos', r: 'Processos antigos', pts: 25, meta: 5, ini: 10, form: 'pendentes de julgamento antigos ÷ pendentes de julgamento, sem execuções', campos: ['jPend', 'jAnt'] },
+            { k: 'ideal', r: 'Baixado ideal', pts: 25, meta: 100, ini: 0, maior: true, form: 'baixados ÷ cota da unidade, sem execuções fiscais', campos: ['iBaix', 'cota'] },
+            { k: 'parados', r: 'Sem movimentação há mais de 100 dias', pts: 15, meta: 0, ini: 10, form: 'paralisados ÷ (pendentes − suspensos)', campos: ['pPend', 'pSusp', 'pPar'] }
+        ];
+        const PRO_CAMPOS = [
+            ['Conhecimento e execução, no ciclo', [['novos', 'Casos novos'], ['baixados', 'Baixados'], ['julgados', 'Julgados']]],
+            ['Só conhecimento', [['cPend', 'Pendentes de baixa'], ['cSusp', 'Suspensos e sobrestados'], ['cBaix', 'Baixados no ciclo']]],
+            ['Pendentes de julgamento', [['jPend', 'Total, sem execuções'], ['jAnt', 'Antigos, até o ano de corte']]],
+            ['Baixado ideal', [['cota', 'Cota da unidade'], ['iBaix', 'Baixados que contam para a cota']]],
+            ['Sem movimentação', [['pPend', 'Pendentes, total'], ['pSusp', 'Suspensos, total'], ['pPar', 'Parados há mais de 100 dias']]]
+        ];
+        // g = teto comum do grupo de atividades; v ausente = pontos definidos por outro órgão (informar)
+        const PRO_ATIV = [
+            { k: 'pratica', r: 'Boa prática aprovada no Banco ou selecionada para o prêmio', v: 0.5, lim: 1 },
+            { k: 'infancia', r: 'Projeto na área da primeira infância', lim: 1 },
+            { k: 'itinerante', r: 'Magistrado em mutirão da Justiça Itinerante', lim: 2 },
+            { k: 'escola', r: 'Programa Cidadania e Justiça na Escola', v: 0.5, lim: 1 },
+            { k: 'evento', r: 'Evento estratégico anunciado como pontuável', v: 0.25, lim: 2, g: 'eventos' },
+            { k: 'reuniao', r: 'Reunião sobre indicadores, Prêmio CNJ, estatística ou TPUs', v: 0.2, lim: 2, g: 'eventos' },
+            { k: 'participativa', r: 'Gestão participativa ou audiência pública (Res. CNJ 221)', v: 0.25, lim: 2, g: 'eventos' },
+            { k: 'replica', r: 'Replicação de prática do Banco de Boas Práticas', v: 0.5, lim: 2, g: 'eventos' },
+            { k: 'apresenta', r: 'Apresentação de boa prática em encontro', v: 0.25, lim: 2, g: 'eventos' },
+            { k: 'curso', r: 'Curso do Prêmio CNJ ou sobre o Juízo Proativo', v: 0.2, lim: 2, g: 'eventos' },
+            { k: 'artigo', r: 'Artigo no Enpejud e na Revista da ESMAL', v: 1, lim: 1 },
+            { k: 'enpejud', r: 'Participação em evento do Enpejud', v: 0.5, lim: 1 },
+            { k: 'avaliador', r: 'Avaliador da Revista da ESMAL', v: 0.5, lim: 0.5 },
+            { k: 'fonar', r: 'Capacitação no FONAR', v: 0.5, lim: 0.5 },
+            { k: 'nelas', r: 'Programa Falando Nelas', v: 0.5, lim: 1.5 },
+            { k: 'premio', r: 'Itens do Prêmio CNJ cumpridos no prazo', lim: 2, t: 'premio' },
+            { k: 'tpu', r: 'Perda: classes e assuntos fora das TPUs', lim: 5, t: 'perda' },
+            { k: 'inspecao', r: 'Perda: ocorrência em inspeção da CGJ', v: 0.5, lim: 99, t: 'perda' },
+            { k: 'auxilio', r: 'Perda: auxílio estranho à unidade', v: 5, lim: 5, t: 'perda' },
+            { k: 'redutor', r: 'Perda: itens do Prêmio CNJ não cumpridos', lim: 3, t: 'perda' }
+        ];
+        const PRO_BARREIRAS = [['m1', 'Meta Nacional 1', 'Exigida para Ouro e Excelência'], ['m2', 'Meta Nacional 2', 'Exigida para Ouro e Excelência'], ['demais', 'Demais Metas Nacionais, menos 3, 5 e 9', 'Exigidas para Excelência'], ['dez', 'Nenhum processo de conhecimento com mais de 10 anos', 'Exigida para Excelência']];
+        let proativo = {}, proTimer = null;
+        const proUI = { tag: '', onde: '', busca: '', sel: new Set(), visiveis: [] };
+        const proN = (v, c = 2) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: c });
+        const proR2 = v => Math.round(v * 100) / 100;
+        function proCriterios() {
+            const c = proativo.criterios || {};
+            return { corte: Number(c.corte) || 2023, ato: c.ato || '', ind: PRO_IND.map(i => { const x = c.ind?.[i.k] || {}, n = (a, b) => (a === undefined || a === null || a === '' ? b : Number(a)); return { ...i, meta: n(x.meta, i.meta), ini: n(x.ini, i.ini), pts: n(x.pts, i.pts) }; }) };
+        }
+        function proLancs() { return Object.entries(proativo.lancamentos || {}).map(([id, l]) => ({ id, ...l })).sort((a, b) => (a.data || '').localeCompare(b.data || '') || (a.em || '').localeCompare(b.em || '')); }
+        // último valor de cada campo até a data: um lançamento pode trazer só parte dos números
+        function proNumeros(ate = '9999') {
+            const n = {}, datas = {};
+            for (const l of proLancs()) if (l.data <= ate) for (const [k, v] of Object.entries(l.n || {})) { n[k] = Number(v); datas[k] = l.data; }
+            return { n, datas };
+        }
+        // Percentual com duas casas (Res. 08/2023, art. 5º, § 3º). O ato diz "proporcional" e onde a pontuação começa, sem dar a
+        // fórmula: aqui ela sobe em linha reta, de zero no início até o total na meta (a leitura mais conservadora).
+        function proCalcula(n, crit = proCriterios()) {
+            const tem = ks => ks.every(k => Number.isFinite(n[k])), cima = x => Math.max(0, Math.ceil(x - 1e-9));
+            const linhas = crit.ind.map(i => {
+                if (!tem(i.campos)) return { ...i, valor: null, ganho: 0, falta: '' };
+                let num, den;
+                if (i.k === 'demanda') [num, den] = [n.baixados, n.novos];
+                else if (i.k === 'julgados') [num, den] = [n.julgados, n.novos];
+                else if (i.k === 'congest') [num, den] = [n.cPend - n.cSusp, n.cBaix + n.cPend - n.cSusp];
+                else if (i.k === 'antigos') [num, den] = [n.jAnt, n.jPend];
+                else if (i.k === 'ideal') [num, den] = [n.iBaix, n.cota];
+                else [num, den] = [n.pPar, n.pPend - n.pSusp];
+                if (!(den > 0)) return { ...i, valor: null, ganho: 0, falta: 'Denominador zero: confira os números.' };
+                const valor = proR2(num / den * 100), m = i.meta / 100;
+                const frac = Math.min(1, Math.max(0, i.meta === i.ini ? 0 : (valor - i.ini) / (i.meta - i.ini)));
+                const q = i.maior ? cima(m * den - num) + (i.k === 'demanda' && num / den <= m && Number.isInteger(m * den) ? 1 : 0) : i.k === 'congest' ? cima(num - m * den) : i.k === 'antigos' ? (m < 1 ? cima((num - m * den) / (1 - m)) : 0) : cima(num - m * den);
+                const verbo = { demanda: 'baixar', ideal: 'baixar', congest: 'baixar', julgados: 'julgar', antigos: 'julgar', parados: 'movimentar' }[i.k], tipo = { congest: 'de conhecimento', antigos: q === 1 ? 'antigo' : 'antigos', parados: q === 1 ? 'parado' : 'parados' }[i.k] || '';
+                return { ...i, valor, ganho: proR2(frac * i.pts), q, falta: q ? `${verbo[0].toUpperCase() + verbo.slice(1)} mais ${proN(q, 0)} ${q === 1 ? 'processo' : 'processos'}${tipo ? ' ' + tipo : ''}` : 'Meta atingida' };
+            });
+            const lanc = linhas.filter(l => l.valor !== null), cg = linhas.find(l => l.k === 'congest');
+            return { linhas, lancados: lanc.length, soma: proR2(lanc.reduce((a, l) => a + l.ganho, 0)), base: lanc.reduce((a, l) => a + l.pts, 0), bonus: cg.valor !== null && cg.valor <= cg.meta - 10 ? 1.5 : 0 };
+        }
+        function proExtras() {
+            const ativ = Object.entries(proativo.atividades || {}).map(([id, a]) => ({ id, ...a, c: PRO_ATIV.find(x => x.k === a.k) })).filter(a => a.c).sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+            const soma = (fil, t) => { const g = {}; ativ.filter(a => (a.c.t || '') === t && fil(a)).forEach(a => { const k = a.c.g || a.c.k; g[k] = { s: (g[k]?.s || 0) + Number(a.pontos || 0), lim: a.c.lim }; }); return proR2(Object.values(g).reduce((x, y) => x + Math.min(y.s, y.lim), 0)); };
+            const feito = a => a.sit !== 'planejada';
+            return { ativ, feitas: Math.min(4, soma(feito, '')), comPlano: Math.min(4, soma(() => true, '')), premio: soma(feito, 'premio'), perdas: soma(feito, 'perda') };
+        }
+        function proGrau(total, b) {
+            const ok = k => b[k] === 'sim', ms = ok('m1') && ok('m2');
+            if (total >= 95 && ms && ok('demais') && ok('dez')) return 'Excelência';
+            if (total >= 90) return ms ? 'Ouro' : 'Prata';
+            return total >= 80 ? 'Prata' : total >= 70 ? 'Bronze' : 'Sem grau';
+        }
+        // Processos em que um ato rende na aferição: o mesmo processo pode contar em mais de uma frente
+        let proCache = { f: [] };
+        function proProcessos() {
+            const corte = proCriterios().corte, f = [unidadeMapa, minutas, julgados, meta2L27, filasSaj, corte, getHojeString(), proativo.foraDez];
+            if (proCache.f.length && f.every((x, i) => x === proCache.f[i])) return proCache.v;
+            const porChave = unidadeMinutasPorChave(), jul = new Set(julgItens().filter(i => !i.baixado).map(i => i.chave)), m2 = new Set(meta2L27.lista ? getStatusMeta2P('2027').filter(i => !['julgado', 'cumprido', 'antes'].includes(i.status)).map(i => i.chave) : []);
+            const itens = [];
+            for (const u of unidadeMapa.values()) {
+                const ano = Number(u.numero.slice(11, 15)), dias = unidadeDias(u, porChave), mins = porChave.get(u.chave) || [], julgado = jul.has(u.chave) || mins.some(m => m.status === 'assinada' && m.tipoMinuta === 'Sentença');
+                const conh = !META2_FORA_RE.test(u.classe) && !julgado, tags = [];
+                if (conh && ano <= 2017 && !/^invent[aá]rio|usucapi|fal[eê]ncia/i.test(u.classe) && !proativo.foraDez?.[u.chave]) tags.push('dez');
+                if (conh && ano <= corte) tags.push('antigo'); else if (conh && ano === corte + 1) tags.push('prox');
+                if (dias > 100) tags.push('parado');
+                if (m2.has(u.chave)) tags.push('meta2');
+                if (!julgado && mins.some(m => (m.categorias || []).includes('acoes_saude'))) tags.push('saude');
+                if (tags.length) itens.push({ k: u.chave, numero: u.numero, classe: u.classe, ano, dias, tags, concluso: !!filasProcesso(u.chave)?.esta });
+            }
+            const peso = { dez: 40, antigo: 25, meta2: 20, parado: 15, saude: 5, prox: 3 }, p = i => i.tags.reduce((a, t) => a + peso[t], 0);
+            itens.sort((a, b) => p(b) - p(a) || b.dias - a.dias);
+            proCache = { f, v: itens };
+            return itens;
+        }
+        const PRO_TAGS = { dez: 'Mais de 10 anos', antigo: 'Antigo', meta2: 'Meta 2 de 2027', parado: 'Parado há mais de 100 dias', saude: 'Saúde', prox: 'Antigo se o corte avançar' };
+        function proAtualizar() { if (currentView !== 'proativo') return; clearTimeout(proTimer); proTimer = setTimeout(() => { const f = document.activeElement; if (currentView !== 'proativo' || (f?.closest?.('#proativo-view form') && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName))) return; renderProativo(); }, 300); }
+        function proSelHTML() {
+            const n = proUI.sel.size, livres = proUI.visiveis.filter(i => i.s === 'livres').length, q = Math.min(10, livres);
+            return `<button class="mb cheio" ${n ? '' : 'disabled'} onclick="proMinutar()">${n ? `Minutar ${n} ${n === 1 ? 'selecionado' : 'selecionados'}` : 'Minutar selecionados'}</button>${q ? `<button class="mb" onclick="proUI.sel=new Set(proUI.visiveis.filter(i=>i.s==='livres').slice(0,10).map(i=>i.k));renderProativo()">Marcar ${q === 1 ? 'o primeiro' : `os ${q} primeiros`}</button>` : ''}${n ? '<button class="mb" onclick="proUI.sel.clear();renderProativo()">Limpar a seleção</button>' : ''}`;
+        }
+        function proMarca(k, sim) { if (sim) proUI.sel.add(k); else proUI.sel.delete(k); document.getElementById('pro-sel').innerHTML = proSelHTML(); }
+        function proFiltro(c, v) { proUI[c] = v; proUI.sel.clear(); renderProativo(); }
+        function proVer(tag) { proUI.tag = tag; proUI.onde = ''; proUI.busca = ''; proUI.sel.clear(); renderProativo(); document.getElementById('pro-processos')?.scrollIntoView({ block: 'start' }); }
+        function proMinutar() { loteAbrirCom(proUI.visiveis.filter(i => proUI.sel.has(i.k)).map(i => i.numero), 'proativo'); }
+        function proForaDez(k, motivo) {
+            database.ref('juizoProativo/foraDez/' + k).set(motivo ? { motivo, em: new Date().toISOString(), por: currentUser.nome } : null)
+                .then(() => showNotification(motivo ? 'Excluído da contagem dos 10 anos.' : 'Voltou à contagem dos 10 anos.', 'success')).catch(e => avisarFalhaGravacao(e));
+        }
+        function proBarreira(k, v) { database.ref('juizoProativo/barreiras/' + k).set(v || null).catch(e => avisarFalhaGravacao(e)); }
+        async function proSalvar(chave, fn, ok) {
+            if (!currentUser?.isJuiz || !iniciarGravacao(chave)) return;
+            try { await fn(); document.activeElement?.blur?.(); showNotification(ok, 'success'); } catch (e) { avisarFalhaGravacao(e); } finally { encerrarGravacao(chave); renderProativo(); }
+        }
+        function proLancar(ev) {
+            ev.preventDefault();
+            const f = new FormData(ev.target), data = f.get('data'), n = {};
+            for (const [, cs] of PRO_CAMPOS) for (const [k] of cs) if (f.get(k) !== '') n[k] = Number(f.get(k));
+            const erro = m => showNotification(m, 'warning');
+            if (!data || data < PRO_INICIO || data > getHojeString() || data > PRO_FIM) return erro('Informe uma data do ciclo, até hoje.');
+            if (!Object.keys(n).length) return erro('Informe ao menos um número.');
+            const t = { ...proNumeros(data).n, ...n }, maior = (a, b) => Number.isFinite(t[a]) && Number.isFinite(t[b]) && t[a] > t[b];
+            if (maior('cSusp', 'cPend') || maior('pSusp', 'pPend')) return erro('Os suspensos não podem passar dos pendentes.');
+            if (maior('jAnt', 'jPend')) return erro('Os antigos não podem passar do total de pendentes de julgamento.');
+            if (maior('pPar', 'pPend')) return erro('Os parados não podem passar dos pendentes.');
+            proSalvar('pro-lancar', () => database.ref('juizoProativo/lancamentos').push({ data, n, por: currentUser.nome, em: new Date().toISOString() }), 'Números lançados.');
+        }
+        function proApagar(no, id, oQue) { if (confirm(`Retirar ${oQue}?`)) proSalvar('pro-apagar', () => database.ref(`juizoProativo/${no}/${id}`).remove(), 'Retirado.'); }
+        function proAtividade(ev) {
+            ev.preventDefault();
+            const f = new FormData(ev.target), c = PRO_ATIV.find(x => x.k === f.get('k')), pontos = f.get('pontos') === '' ? c?.v : Number(f.get('pontos'));
+            if (!c || !(pontos > 0) || pontos > c.lim) { showNotification(c?.v ? `Os pontos vão até ${proN(c.lim)}.` : `Informe os pontos, até ${proN(c?.lim || 0)}.`, 'warning'); return; }
+            if (!f.get('data')) { showNotification('Informe a data.', 'warning'); return; }
+            proSalvar('pro-ativ', () => database.ref('juizoProativo/atividades').push({ k: c.k, data: f.get('data'), pontos, sit: f.get('sit'), obs: String(f.get('obs') || '').trim().slice(0, 300), por: currentUser.nome, em: new Date().toISOString() }), 'Registrado.');
+        }
+        function proSitAtiv(id, v) { database.ref(`juizoProativo/atividades/${id}/sit`).set(v).catch(e => avisarFalhaGravacao(e)); }
+        function proCriteriosSalvar(ev) {
+            ev.preventDefault();
+            const f = new FormData(ev.target), ind = {}, num = k => (f.get(k) === '' ? NaN : Number(f.get(k)));
+            for (const i of PRO_IND) ind[i.k] = { pts: num('pts-' + i.k), ini: num('ini-' + i.k), meta: num('meta-' + i.k) };
+            if (Object.values(ind).some(x => Object.values(x).some(v => !(v >= 0)) || x.ini === x.meta)) { showNotification('Preencha todos os critérios; o início da pontuação não pode ser igual à meta.', 'warning'); return; }
+            if (!(num('corte') >= 2015 && num('corte') <= 2027)) { showNotification('Confira o ano de corte dos antigos.', 'warning'); return; }
+            proSalvar('pro-crit', () => database.ref('juizoProativo/criterios').set({ ind, corte: num('corte'), ato: String(f.get('ato') || '').trim().slice(0, 120), em: new Date().toISOString(), por: currentUser.nome }), 'Critérios guardados.');
+        }
+        function renderProativo() {
+            const v = document.getElementById('proativo-view');
+            if (!v) return;
+            v.classList.remove('hidden');
+            if (!currentUser?.isJuiz) { v.innerHTML = '<p>Esta tela é exclusiva do juiz.</p>'; return; }
+            unidadeGarantir(); julgGarantir();
+            const el = document.activeElement, idF = el?.closest?.('#proativo-view') ? el.id : '', pos = idF === 'pro-busca' ? el.selectionStart : null, rolagem = document.getElementById('pro-rol')?.scrollTop || 0, y = window.scrollY;
+            const abertos = new Set([...v.querySelectorAll('details[open]')].map(d => d.id));
+            const hoje = getHojeString(), crit = proCriterios(), { n, datas } = proNumeros(), r = proCalcula(n, crit), x = proExtras(), b = proativo.barreiras || {}, lancs = proLancs();
+            const total = proR2(Math.max(0, r.soma + r.bonus + x.feitas + x.premio - x.perdas)), completo = r.lancados === 6, grau = proGrau(total, b);
+            const falta = Math.max(0, diasEntre(hoje, PRO_FIM)), semanas = Math.max(1, falta / 7), todos = proProcessos(), conta = t => todos.filter(i => i.tags.includes(t)).length;
+            const jr = julgados.lista ? julgResumo() : null, trans = jr ? julgItens().filter(i => !i.baixado && i.grupo === 'transitado').length : 0;
+            const m2 = meta2L27.lista ? getResumoMeta2P(getStatusMeta2P('2027'), '2027') : null, ult = lancs[lancs.length - 1], velho = ult ? diasEntre(ult.data, hoje) : null;
+            const dd = d => formatarDataBrasilia(d), pl = (q, s, p) => `${proN(q, 0)} ${q === 1 ? s : p}`;
+            const manchete = completo ? (grau === 'Sem grau' ? `${proN(total)} pontos: ainda sem grau` : `${proN(total)} pontos: grau ${grau}`) : r.lancados ? `${proN(r.soma)} de ${proN(r.base)} pontos já medidos` : 'A meta é Excelência: 95 pontos';
+            const trava = total >= 90 && completo && grau !== 'Excelência' ? (b.m1 === 'sim' && b.m2 === 'sim' ? (total >= 95 ? 'A pontuação já é de Excelência, mas faltam confirmar as condições abaixo.' : '') : 'Sem as Metas 1 e 2 confirmadas, a unidade cai para Prata.') : '';
+            const sub = completo ? `${trava} Para a Excelência ${total < 95 ? `faltam ${proN(proR2(95 - total))} pontos` : 'não faltam pontos'}.` : r.lancados ? `Faltam lançar ${pl(6 - r.lancados, 'indicador', 'indicadores')}. O grau só aparece com os seis.` : 'Lance os números do painel do TJAL para ver a pontuação. As listas abaixo já mostram onde agir.';
+            const ordem = r.linhas.slice().sort((p, q) => (q.pts - q.ganho) - (p.pts - p.ganho));
+            const btn = (t, a) => `<button style="text-decoration:underline;color:var(--acento);text-align:left" onclick="${a}">${t}</button>`;
+            const baixa = jr ? `${pl(jr.abertos, 'julgado a baixar', 'julgados a baixar')}, ${proN(trans, 0)} já ${trans === 1 ? 'transitado' : 'transitados'}` : 'Lista de julgados não carregada';
+            const agir = {
+                antigos: btn(pl(conta('antigo'), 'processo antigo a julgar', 'processos antigos a julgar'), "proVer('antigo')"), parados: btn(pl(conta('parado'), 'processo parado', 'processos parados'), "proVer('parado')"),
+                ideal: btn(baixa, "showView('planocgj')"), congest: btn('Baixar os julgados de conhecimento', "showView('planocgj')"), demanda: btn('Baixar mais do que entra', "showView('planocgj')"), julgados: btn('Sentenças na fila do SAJ', "filasUI.sit='livres';filasUI.origem='Sentença';showView('filas')")
+            };
+            const tabela = ordem.map(l => `<tr><td><strong>${l.r}</strong><br><span class="msub">${l.form}</span></td><td class="n">${l.valor === null ? '<span class="msub">a lançar</span>' : `${proN(l.valor)}%`}</td><td class="n" style="white-space:nowrap">${l.k === 'demanda' ? 'acima de ' : l.maior || !l.meta ? '' : 'até '}${proN(l.meta)}%</td>
+                <td style="min-width:130px"><div class="mbar" role="img" aria-label="${proN(l.ganho)} de ${proN(l.pts)} pontos"><i style="width:${l.pts ? l.ganho / l.pts * 100 : 0}%"></i></div><span class="msub">${l.valor === null ? `vale ${proN(l.pts)}` : `${proN(l.ganho)} de ${proN(l.pts)}`}</span></td>
+                <td>${l.falta ? `${l.falta}${['ideal', 'antigos'].includes(l.k) && l.q ? `<br><span class="msub">${proN(Math.ceil(l.q / semanas), 0)} por semana até o fim do ciclo</span>` : ''}` : `<span class="msub">${l.campos.filter(c => !Number.isFinite(n[c])).length === l.campos.length ? '' : 'Números incompletos'}</span>`}</td><td>${agir[l.k]}</td></tr>`).join('');
+            const selB = k => `<select class="mcampo" aria-label="Situação" onchange="proBarreira('${k}',this.value)">${[['', 'A confirmar'], ['sim', 'Cumprida'], ['nao', 'Não cumprida']].map(([a, t]) => `<option value="${a}" ${(b[k] || '') === a ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+            const jn = r.linhas.find(l => l.k === 'julgados').valor, infoB = {
+                m1: `${jn === null ? 'Julgar mais do que entra no ano.' : `Julgados sobre casos novos: ${proN(jn)}%.`} Vale também ter mais de 80% do acervo distribuído há menos de 2 anos antes do início do ciclo.`,
+                m2: m2 ? `${m2.julgadosTotal} julgados de ${m2.acervo}: ${proN(m2.indicePct)}%, alvo ${m2.alvoPct}%. ${m2.faltamParaAlvo ? `Faltam ${m2.faltamParaAlvo}.` : 'Alvo atingido.'} Dos distribuídos até ${m2.corte}, ${m2.antigos.pendentes === 1 ? 'resta 1' : `restam ${m2.antigos.pendentes}`}. ${btn('Abrir a Meta 2', "showView('meta2')")}` : 'Lista da Meta 2 de 2027 não carregada.',
+                demais: 'Conferir no painel do TJAL as que se aplicam à vara, como improbidade, ações coletivas e ambientais.',
+                dez: `${btn(pl(conta('dez'), 'processo na lista do sistema', 'processos na lista do sistema'), "proVer('dez')")}, distribuídos até 2017, que completam 10 anos neste ciclo. Ficam fora inventário, usucapião e falência, e também suspensos, reativados e os de sentença reformada no ciclo: esses você exclui na lista.`
+            };
+            // fila de processos
+            const sit = situacaoNaEsteira(), d = normalizarNumeroCNJ(proUI.busca), q = proUI.busca.trim().toLowerCase();
+            const vis = proUI.visiveis = todos.filter(i => (!proUI.tag || i.tags.includes(proUI.tag)) && (!proUI.onde || (proUI.onde === 'concluso') === i.concluso) && (!q || (d.length >= 3 && i.k.includes(d)) || i.classe.toLowerCase().includes(q))).map(i => ({ ...i, ...sit(i.k, '') }));
+            for (const k of [...proUI.sel]) if (!vis.some(i => i.k === k && i.s === 'livres')) proUI.sel.delete(k);
+            const fora = Object.entries(proativo.foraDez || {}), op = (a, t, s) => `<option value="${a}" ${a === s ? 'selected' : ''}>${t}</option>`, MAX = 200;
+            const linhaP = i => `<tr><td><input type="checkbox" id="pro-c-${i.k}" style="width:20px;height:20px" aria-label="Marcar ${escapeAttr(i.numero)}" ${i.s === 'livres' ? '' : 'disabled'} ${proUI.sel.has(i.k) ? 'checked' : ''} onchange="proMarca('${i.k}',this.checked)"></td><td style="white-space:nowrap">${`<button style="text-decoration:underline;color:var(--acento)" data-n="${escapeAttr(i.numero)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(i.numero)}</button>`}<br><span class="msub">${escapeHtml(i.classe)}</span></td>
+                <td>${i.tags.map(t => `<span class="mtag">${PRO_TAGS[t]}</span>`).join('')}</td><td class="n">${proN(i.dias, 0)}</td><td>${i.concluso ? 'Concluso' : 'Fora da fila'}</td>
+                <td>${i.id ? btn(i.t, `mesaAbrir('${escapeAttr(i.id)}')`) : i.s === 'outro' ? gabBotaoMinutar(i.numero, 'proativo') : escapeHtml(i.t)}${proUI.tag === 'dez' ? `<select class="mcampo" aria-label="Excluir da contagem dos 10 anos" onchange="proForaDez('${i.k}',this.value)"><option value="">Conta nos 10 anos</option><option>Suspenso</option><option>Reativado ou dessobrestado no ciclo</option><option>Sentença reformada no ciclo</option></select>` : ''}</td></tr>`;
+            const sitA = a => `<select class="mcampo" aria-label="Situação" onchange="proSitAtiv('${a.id}',this.value)">${[['planejada', 'Planejada'], ['realizada', 'Realizada'], ['comprovada', 'Comprovada']].map(([k, t]) => op(k, t, a.sit)).join('')}</select>`;
+            const marco = (dt, t) => `<tr><td style="white-space:nowrap">${dd(dt)}</td><td>${t}</td><td class="n" style="white-space:nowrap">${dt < hoje ? 'passou' : pl(diasEntre(hoje, dt), 'dia', 'dias')}</td></tr>`;
+            const det = (id, t, h, abre) => `<details id="${id}" class="mcartao" ${abertos.has(id) || abre ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;font-size:17px;min-height:28px">${t}</summary><div style="margin-top:12px">${h}</div></details>`;
+            const campo = (nome, rot, extra = '') => `<label class="msub">${rot}<br><input name="${nome}" id="pro-i-${nome}" class="mcampo" type="number" min="0" step="1" style="width:150px" ${extra}></label>`;
+            v.innerHTML = `<div style="display:flex;flex-direction:column;gap:16px;color:var(--tinta)">
+                <section class="placar"><div class="topo-p" style="padding-bottom:24px"><h2>${manchete}</h2><p style="font-size:16px;max-width:760px;margin:0 0 14px">${sub} ${hoje <= PRO_FIM ? `O ciclo termina em ${dd(PRO_FIM)}: faltam ${pl(falta, 'dia', 'dias')}.` : 'O ciclo terminou.'}</p>
+                    ${completo ? `<div class="mbar" style="max-width:760px" role="img" aria-label="${proN(total)} pontos, alvo 95"><i style="width:${Math.min(100, total)}%"></i><b style="left:95%"></b></div><p class="msub" style="margin:8px 0 0">Indicadores ${proN(r.soma)}${r.bonus ? `, bônus do congestionamento ${proN(r.bonus)}` : ''}, atividades extras ${proN(x.feitas)}, Prêmio CNJ ${proN(x.premio)}, perdas ${proN(x.perdas)}. Bronze a partir de 70, Prata de 80, Ouro de 90, Excelência de 95.</p>` : ''}
+                    ${velho !== null && velho > 31 ? `<p style="margin:10px 0 0"><strong>Último lançamento há ${velho} dias.</strong> Atualize com o painel do TJAL.</p>` : ''}</div></section>
+                <p class="mcartao" style="margin:0">${crit.ato ? `Critérios do ciclo 2027: ${escapeHtml(crit.ato)}.` : '<strong>Critérios provisórios.</strong> O ato com as regras de 2027 ainda não foi localizado. Valem aqui os números de 2026 (Ato Conjunto 04/2026), só como referência.'} ${btn(crit.ato ? 'Rever os critérios' : 'Atualizar quando sair o ato', "const d=document.getElementById('pro-d-crit');d.open=true;d.scrollIntoView()")}</p>
+                <section class="mcartao"><h3>Onde estão os pontos</h3><p class="msub" style="margin:0 0 8px">Do indicador em que mais falta pontuar para o que menos falta.${ult ? ` Números oficiais até ${dd(ult.data)}.` : ''} A pontuação parcial é estimada em linha reta entre o início e a meta, porque o ato não traz a fórmula.</p>
+                    <div class="mrol"><table class="mt"><thead><tr><th>Indicador</th><th class="n">Hoje</th><th class="n">Meta</th><th>Pontos</th><th>Falta</th><th>Onde agir, pelas listas do sistema</th></tr></thead><tbody>${tabela}</tbody></table></div></section>
+                ${det('pro-d-lanc', 'Lançar os números oficiais', `<p class="msub" style="margin:0 0 12px">Copie do painel de estatística do TJAL, contados desde ${dd(PRO_INICIO)}. Pode lançar só parte: o que ficar em branco mantém o último valor.</p>
+                    <form onsubmit="proLancar(event)" style="display:flex;flex-direction:column;gap:14px"><label class="msub">Posição em<br><input name="data" id="pro-i-data" type="date" class="mcampo" value="${hoje > PRO_FIM ? PRO_FIM : hoje}" min="${PRO_INICIO}" max="${hoje}" required></label>
+                    ${PRO_CAMPOS.map(([t, cs]) => `<fieldset><legend style="font-weight:600;margin-bottom:6px">${t}</legend><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">${cs.map(([k, rot]) => campo(k, rot, `placeholder="${Number.isFinite(n[k]) ? n[k] : ''}"`)).join('')}</div></fieldset>`).join('')}
+                    <div><button class="mb cheio" data-gravacao="pro-lancar">Lançar</button></div></form>
+                    ${lancs.length ? `<div class="mrol" style="margin-top:16px"><table class="mt"><thead><tr><th>Posição</th><th class="n">Indicadores medidos</th><th class="n">Pontos dos indicadores</th><th></th></tr></thead><tbody>${lancs.slice().reverse().map(l => { const c = proCalcula(proNumeros(l.data).n, crit); return `<tr><td>${dd(l.data)}</td><td class="n">${c.lancados} de 6</td><td class="n">${proN(c.soma)} de ${proN(c.base)}</td><td class="n">${btn('Retirar', `proApagar('lancamentos','${l.id}','o lançamento de ${dd(l.data)}')`)}</td></tr>`; }).join('')}</tbody></table></div>` : ''}`, !lancs.length)}
+                <section class="mcartao"><h3>Condições para Ouro e Excelência</h3><div class="mrol"><table class="mt"><tbody>${PRO_BARREIRAS.map(([k, t, e]) => `<tr><td><strong>${t}</strong><br><span class="msub">${e}</span></td><td>${infoB[k]}</td><td>${selB(k)}</td></tr>`).join('')}</tbody></table></div></section>
+                <section class="mcartao" id="pro-processos"><h3>Processos que mais pesam</h3><p class="msub" style="margin:0 0 12px">Primeiro os que contam em mais de uma frente. Base: planilha do e-SAJ${unidade?.posicao ? ` de ${dd(unidade.posicao)}` : ''}, sem os já julgados no sistema. O ano é o do número do processo. Suspensos não vêm marcados na planilha: confira.</p>
+                    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end"><label class="msub">Frente<br><select id="pro-tag" class="mcampo" style="max-width:min(420px,calc(100vw - 90px))" onchange="proFiltro('tag',this.value)">${op('', `Todas (${todos.length})`, proUI.tag)}${Object.entries(PRO_TAGS).map(([k, t]) => op(k, `${k === 'antigo' ? `Antigos, até ${crit.corte}` : k === 'prox' ? `De ${crit.corte + 1}, antigos se o corte avançar` : t} (${conta(k)})`, proUI.tag)).join('')}</select></label>
+                    <label class="msub">Onde está<br><select id="pro-onde" class="mcampo" onchange="proFiltro('onde',this.value)">${op('', 'Todos', proUI.onde)}${op('concluso', 'Conclusos, na fila do SAJ', proUI.onde)}${op('fora', 'Fora da fila', proUI.onde)}</select></label>
+                    <label class="msub">Número ou classe<br><input id="pro-busca" type="search" class="mcampo" value="${escapeAttr(proUI.busca)}" oninput="proUI.busca=this.value;clearTimeout(proTimer);proTimer=setTimeout(()=>proFiltro('busca',proUI.busca),250)"></label></div>
+                    <div id="pro-sel" style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0">${proSelHTML()}</div>
+                    ${vis.length ? `<div class="mrol" id="pro-rol" style="max-height:560px;overflow:auto"><table class="mt"><thead><tr><th><span class="sr-only">Marcar</span></th><th>Processo</th><th>Conta em</th><th class="n">Dias parado</th><th>Onde está</th><th>Situação</th></tr></thead><tbody>${vis.slice(0, MAX).map(linhaP).join('')}</tbody></table></div><p class="msub" style="margin:8px 0 0">${pl(vis.length, 'processo', 'processos')}${vis.length > MAX ? `, mostrando os ${MAX} primeiros` : ''}.</p>` : `<p>${unidadeCarregado ? 'Nenhum processo com esses filtros.' : 'Envie a planilha do e-SAJ na aba Acervo da unidade para montar esta lista.'}</p>`}
+                    ${fora.length ? `<p class="msub" style="margin:12px 0 4px">Excluídos da contagem dos 10 anos:</p>${fora.map(([k, o]) => `<div>${escapeHtml(filasNumero(k))}: ${escapeHtml(o.motivo.toLowerCase())}. ${btn('Voltar a contar', `proForaDez('${k}','')`)}</div>`).join('')}` : ''}</section>
+                <section class="mcartao"><h3>Pontos extras e perdas</h3><p style="margin:0 0 10px">Atividades extras: <strong>${proN(x.feitas)} de 4</strong>${x.comPlano > x.feitas ? `, ${proN(x.comPlano)} com as planejadas` : ''}. Prêmio CNJ: <strong>${proN(x.premio)} de 2</strong>. Perdas: <strong>${proN(x.perdas)}</strong>.${x.perdas > 5 ? ' <strong>Acima de 5 pontos aplicados pela CGJ, a unidade pode ser desclassificada (art. 14).</strong>' : ''}</p>
+                    <form onsubmit="proAtividade(event)" style="display:flex;flex-wrap:wrap;gap:12px;align-items:end"><label class="msub" style="min-width:0;max-width:100%">O quê<br><select name="k" id="pro-a-k" class="mcampo" style="width:min(420px,100%)">${[['Atividades extras', a => !a.t], ['Prêmio CNJ', a => a.t === 'premio'], ['Perdas', a => a.t === 'perda']].map(([t, f]) => `<optgroup label="${t}">${PRO_ATIV.filter(f).map(a => `<option value="${a.k}">${a.r.replace('Perda: ', '')} (${a.v ? proN(a.v) : 'informar os pontos'}${a.lim < 99 ? `, até ${proN(a.lim)}` : ''})</option>`).join('')}</optgroup>`).join('')}</select></label>
+                    <label class="msub">Data<br><input name="data" id="pro-a-data" type="date" class="mcampo" value="${hoje}" min="${PRO_INICIO}" max="${PRO_FIM}" required></label><label class="msub">Pontos<br><input name="pontos" id="pro-a-p" type="number" min="0" step="0.01" class="mcampo" style="width:120px" placeholder="padrão"></label>
+                    <label class="msub">Situação<br><select name="sit" id="pro-a-s" class="mcampo">${op('planejada', 'Planejada', '')}${op('realizada', 'Realizada', '')}${op('comprovada', 'Comprovada', '')}</select></label><label class="msub">Comprovante ou observação<br><input name="obs" id="pro-a-o" class="mcampo" maxlength="300"></label><button class="mb cheio" data-gravacao="pro-ativ">Registrar</button></form>
+                    ${x.ativ.length ? `<div class="mrol" style="margin-top:14px"><table class="mt"><tbody>${x.ativ.map(a => `<tr><td style="white-space:nowrap">${dd(a.data)}</td><td>${a.c.r}${a.obs ? `<br><span class="msub">${escapeHtml(a.obs)}</span>` : ''}</td><td class="n">${a.c.t === 'perda' ? '−' : ''}${proN(a.pontos)}</td><td>${sitA(a)}</td><td>${btn('Retirar', `proApagar('atividades','${a.id}','este registro')`)}</td></tr>`).join('')}</tbody></table></div>` : ''}</section>
+                <div class="duas" style="--min:400px"><section class="mcartao"><h3>Datas do ciclo</h3><table class="mt"><tbody>${marco(PRO_PREMIO, `Itens do Prêmio CNJ: até 2 pontos no prazo; depois, redutor de até 3.${crit.ato ? '' : ' Data provisória, pelo padrão de 2026.'}`)}${marco(PRO_FIM, 'Fim do ciclo. Só vale o que estiver lançado no sistema processual (art. 11).')}</tbody></table><p class="msub" style="margin:10px 0 0">Depois do resultado preliminar, a impugnação é em 5 dias úteis, contados do envio pelo Intrajus (art. 33).</p></section>
+                <section class="mcartao"><h3>Prêmio CNJ: itens da vara cível</h3><p style="margin:0 0 8px">No ciclo 2026, não podia haver:</p><ul style="list-style:disc;padding-left:20px;margin:0"><li>processo de conhecimento distribuído até março do ano anterior;</li><li>processo de saúde distribuído até setembro do ano anterior: ${btn(pl(conta('saude'), 'identificado', 'identificados'), "proVer('saude')")} pelas minutas do sistema, lista parcial;</li><li>ação ambiental pendente distribuída até quatro anos antes, com atendimento à demanda de 100% ou mais.</li></ul></section></div>
+                ${det('pro-d-risco', 'O que tira pontos em inspeção', `<p style="margin:0 0 8px">Cada ocorrência custa 0,5 ponto (Res. 08/2023, art. 13):</p><ul style="list-style:disc;padding-left:20px;margin:0">${['decisão sem conteúdo decisório', 'despacho ou decisão que não impulsiona os autos', 'movimentação para encobrir o atraso', 'suspensão ou sobrestamento fora das hipóteses legais', 'suspensão de processo de Meta Nacional para tirá-lo da lista', 'suspensão para obter vantagem na aferição', 'movimentação que simule sentença, suspensão ou baixa'].map(t => `<li>${t}</li>`).join('')}</ul><p style="margin:10px 0 0">Classes e assuntos fora das TPUs custam até 5 pontos (art. 12). Equipe designada pela Presidência ou pela CGJ, ou mutirão da Justiça Itinerante na unidade, custa 5 (art. 17). Os Núcleos de Justiça 4.0 e os mutirões nacionais do CNJ não contam como auxílio.</p>`)}
+                ${det('pro-d-crit', 'Critérios do ciclo', `<form onsubmit="proCriteriosSalvar(event)"><label class="msub">Ato do ciclo 2027 (deixe em branco enquanto não sair)<br><input name="ato" id="pro-k-ato" class="mcampo" style="width:min(480px,100%)" maxlength="120" value="${escapeAttr(crit.ato)}"></label>
+                    <div class="mrol"><table class="mt" style="margin:12px 0"><thead><tr><th>Indicador</th><th>Pontos</th><th>Começa em (%)</th><th>Meta (%)</th></tr></thead><tbody>${crit.ind.map(i => `<tr><td>${i.r}</td>${['pts', 'ini', 'meta'].map(c => `<td><input name="${c}-${i.k}" id="pro-k-${c}-${i.k}" aria-label="${{ pts: 'Pontos', ini: 'Início', meta: 'Meta' }[c]}: ${i.r}" type="number" min="0" step="0.01" class="mcampo" style="width:110px" value="${i[c]}" required></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+                    <label class="msub">Antigos: distribuídos até o ano de<br><input name="corte" id="pro-k-corte" type="number" class="mcampo" style="width:130px" value="${crit.corte}" required></label> <button class="mb cheio" data-gravacao="pro-crit">Guardar os critérios</button></form>
+                    <p class="msub" style="margin:12px 0 0">Fontes: <a href="https://www.tjal.jus.br/legislacao-e-normas/detalhes/1545" target="_blank" rel="noopener" style="text-decoration:underline">Resolução TJAL 08/2023</a> e <a href="https://www.tjal.jus.br/legislacao-e-normas/detalhes/35622" target="_blank" rel="noopener" style="text-decoration:underline">Ato Normativo Conjunto 04/2026</a>, conferidos em 01/01/2027.</p>`)}</div>`;
+            const rol = document.getElementById('pro-rol'), nv = idF && document.getElementById(idF);
+            if (rol) rol.scrollTop = rolagem;
+            if (nv) { nv.focus({ preventScroll: true }); if (pos !== null) try { nv.setSelectionRange(pos, pos); } catch (e) { /* tipo sem seleção */ } }
+            window.scrollTo(0, y);
         }
 
         // ==================== RASCUNHO DO RELATÓRIO À CGJ ====================
@@ -11336,7 +11296,7 @@
             const it180 = (typeof getStatusMeta180 === 'function' ? getStatusMeta180() : []).find(i => i.chave === chave);
             const itM2 = [...PROCESSOS_META2, ...meta2L27.itens, ...meta2L27.fora].find(i => i.chave === chave);
             const itU = (typeof unidadeMapa !== 'undefined') ? unidadeMapa.get(chave) : null;
-            const rot = { parados: 'lista de processos parados', meta2: 'lista da Meta 2', meta2fora: 'lista de cumprimentos e incidentes antigos da aba Meta 2', plano: 'aba Plano CGJ', acervo: 'fila de conclusos da aba Acervo da unidade', filas: 'tela Filas do SAJ' }[origem] || 'sistema';
+            const rot = { parados: 'lista de processos parados', meta2: 'lista da Meta 2', meta2fora: 'lista de cumprimentos e incidentes antigos da aba Meta 2', plano: 'aba Plano CGJ', acervo: 'fila de conclusos da aba Acervo da unidade', filas: 'tela Filas do SAJ', proativo: 'tela Juízo Proativo' }[origem] || 'sistema';
             const partes = [`Pedido pelo juiz a partir da ${rot}.`];
             if (it180 && it180.status === 'cumprido') {
                 const a = it180.minutaRef;
@@ -11404,9 +11364,10 @@
         // a situação do botão (na fila, executando) muda com a esteira: redesenha a lista aberta
         let gabRedesenhoListas = null;
         function gabRedesenharListas() {
-            if (!['meta180', 'meta2', 'planocgj', 'unidade', 'filas'].includes(currentView)) return;
+            if (!['meta180', 'meta2', 'planocgj', 'unidade', 'filas', 'proativo'].includes(currentView)) return;
             clearTimeout(gabRedesenhoListas);
             gabRedesenhoListas = setTimeout(() => {
+                if (currentView === 'proativo') { proAtualizar(); return; }
                 if (currentView === 'filas') { renderFilas(); return; } // ela mesma guarda o foco e a rolagem
                 const foco = document.activeElement;
                 if (foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName)) return; // não atrapalha quem digita
@@ -12601,7 +12562,7 @@
             }
             if (ultimoErro && ok + comOutro.length < validos.length) { avisarFalhaGravacao(ultimoErro, `${ok} de ${validos.length} processos adicionados`); gabLeLote(); return; }
             gabFechar();
-            if (l.origem === 'filas') { filasUI.sel.clear(); gabRedesenharListas(); }
+            if (l.origem) { filasUI.sel.clear(); proUI.sel.clear(); gabRedesenharListas(); }
             if (comOutro.length) window.alert(`Ficaram de fora do lote, porque outra pessoa acabou de pegar:\n\n${comOutro.join('\n')}`);
             if (ok) showNotification(`${gabPlural(ok, 'processo adicionado', 'processos adicionados')}${l.executar ? ' à fila de execução' : ''}${l.executar && l.agora ? (ativou ? ' · executor ativado' : ' · já havia um pedido ao executor') : ''}.`, 'success');
         }
@@ -13160,7 +13121,7 @@
                 const v = snap.val() || {};
                 julgados = { lista: v.lista || null, marcas: v.marcas || {} };
                 julgLido = true;
-                if (currentView === 'planocgj') renderPlanoCgj();
+                proAtualizar(); if (currentView === 'planocgj') renderPlanoCgj();
                 if (currentView === 'mesa') mesaAtualizar();
             }, (e) => log('Erro ao ler julgadosBaixa', e));
         }
@@ -13866,7 +13827,7 @@
                     // aba Gabinete: situação no sistema de cada processo da esteira
                     if (currentView === 'gabinete') gabAtualizar();
                     if (currentView === 'mesa') mesaAtualizar();
-                    if (currentView === 'filas') renderFilas();
+                    if (currentView === 'filas') renderFilas(); proAtualizar();
                     gabAgendarConciliacao();
 
                     // integração automática com o gabinete (apenas na sessão do juiz)
@@ -13903,13 +13864,19 @@
                 // Listas da fila de conclusos tiradas do SAJ (aba Filas do SAJ)
                 database.ref('filasSaj').on('value', (snapshot) => {
                     filasSaj = snapshot.val() || {};
-                    if (currentView === 'filas') renderFilas();
+                    if (currentView === 'filas') renderFilas(); proAtualizar();
                     if (currentView === 'dashboard') renderDashboard();
                     if (currentView === 'unidade') renderUnidade();
                     if (currentView === 'meta180') renderMeta180();
                     if (currentView === 'meta2') renderMeta2Painel();
                     if (currentView === 'planocgj') renderPlanoCgj();
                 }, (error) => log('Erro ao ler filasSaj', error));
+
+                // Juízo Proativo (só a tela do juiz usa)
+                if (currentUser?.isJuiz) database.ref('juizoProativo').on('value', (snapshot) => {
+                    proativo = snapshot.val() || {};
+                    proAtualizar();
+                }, (error) => log('Erro ao ler juizoProativo', error));
 
                 // Listener dos contadores manuais das metas do magistrado
                 database.ref('metasJuizDiario').on('value', (snapshot) => {

@@ -99,8 +99,9 @@ Os caminhos são relativos, então a pasta funciona em qualquer endereço:
   distribuição automática e ato inicial) e o registro soma automaticamente
   no quadro diário dele.
 - **Balcão Virtual**: pedidos de advogados/partes com prazo de 72h.
-- **Metas**: acompanhamento processual por fases, com importação de planilhas
-  XLSX, alertas de processos parados e relatórios.
+- **Juízo Proativo 2027** (juiz; substituiu a aba Acompanhamento em
+  01/01/2027): pontuação da Aferição Padronizada do TJAL, condições para Ouro
+  e Excelência, processos que mais pesam, pontos extras e perdas.
 - **Meta 2**: painel do acervo da Meta 2 CNJ (distribuídos até 2022) com
   índice de julgamento em tempo real, alvo de 80%, abas "A julgar"/"Já
   julgados" e registro rápido de sentença (Meta 1 + Meta 2).
