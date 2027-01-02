@@ -3294,6 +3294,7 @@
                 if (currentView === 'planocgj') renderPlanoCgj();
                 if (currentView === 'dashboard') renderDashboard();
                 if (currentView === 'gabinete') gabAtualizar();
+                if (currentView === 'filas') renderFilas();
                 if (typeof agendarSnapshotPainel === 'function') agendarSnapshotPainel();
             }, (e) => log('Erro ao ler acervoUnidade', e));
         }
@@ -3314,10 +3315,11 @@
         function unidadeInfoHTML(chave, desde) {
             if (!unidadeCarregado) return '';
             const pos = unidade?.posicao ? formatarDataBrasilia(unidade.posicao) : '';
-            const e = unidadeMapa.get(chave);
-            if (!e) return `<div class="text-xs text-gray-600 mt-1">📂 Não consta do acervo em andamento do e-SAJ (posição de ${pos}): baixado, arquivado ou redistribuído? Confira.</div>`;
+            const e = unidadeMapa.get(chave), fs = filasProcesso(chave);
+            const naFila = fs?.esta ? `<div class="text-xs text-cyan-800 mt-1">Na fila do SAJ${fs.origem ? ` (${escapeHtml(fs.origem)})` : ''}${fs.data ? ` desde ${formatarDataBrasilia(fs.data)}` : ''}</div>` : '';
+            if (!e) return naFila || `<div class="text-xs text-gray-600 mt-1">📂 Não consta do acervo em andamento do e-SAJ (posição de ${pos}): baixado, arquivado ou redistribuído? Confira.</div>`;
             const depois = desde && e.data && e.data > desde;
-            return `<div class="text-xs ${depois ? 'text-blue-700' : 'text-gray-500'} mt-1">📂 e-SAJ (posição de ${pos}): ${escapeHtml(e.mov || 'sem movimentação')}${e.data ? ' em ' + formatarDataBrasilia(e.data) : ''}${depois ? ' · movimentado depois da lista' : ''}</div>`;
+            return `<div class="text-xs ${depois ? 'text-blue-700' : 'text-gray-500'} mt-1">📂 e-SAJ (posição de ${pos}): ${escapeHtml(e.mov || 'sem movimentação')}${e.data ? ' em ' + formatarDataBrasilia(e.data) : ''}${depois ? ' · movimentado depois da lista' : ''}</div>${naFila}`;
         }
 
         function unidadeLerPlanilha(event) {
@@ -3414,13 +3416,17 @@
             return item.data ? diasParadoMeta180(ultima) : 0;
         }
 
+        // a planilha diz concluso, mas a lista do SAJ, mais nova, já não o traz
+        function unidadeSaiuDaFila(item) { const fs = item.chave ? filasProcesso(item.chave) : null; return !!fs && !fs.esta; }
+
         function unidadeResumo(itens, porChave = new Map()) {
-            const r = { total: itens.length, conclusos: 0, assinados: 0, tipos: {}, parados100: 0 };
+            const r = { total: itens.length, conclusos: 0, assinados: 0, sairam: 0, tipos: {}, parados100: 0 };
             for (const [, t] of UNIDADE_CONCLUSOS) r.tipos[t] = { total: 0, mais30: 0, assinados: 0 };
             for (const it of itens) {
                 const t = unidadeConclusoTipo(it.mov);
                 const dias = unidadeDias(it, porChave);
                 if (t && it.chave && unidadeAssinadaDepois(it, porChave)) { r.assinados++; r.tipos[t].assinados++; }
+                else if (t && unidadeSaiuDaFila(it)) r.sairam++;
                 else if (t) { r.conclusos++; r.tipos[t].total++; if (dias > 30) r.tipos[t].mais30++; }
                 if (dias > 100) r.parados100++;
             }
@@ -3435,7 +3441,7 @@
                     ${sub ? `<div class="text-xs text-gray-500 mt-1">${sub}</div>` : ''}
                 </div>`;
             return card(r.total, 'Processos em andamento', '', 'text-gray-800', "unidadeUI.aba='todos'; unidadeUI.tipo=''; unidadeUI.mov=''; renderUnidade()")
-                + card(r.conclusos, 'Conclusos ao gabinete', r.assinados ? `✅ ${r.assinados} assinado(s) desde a planilha` : '', 'text-cyan-700', "unidadeUI.aba='conclusos'; unidadeUI.tipo=''; renderUnidade()")
+                + card(filasAtual() ? filasAtual().hoje.restam.length : r.conclusos, 'Conclusos ao gabinete', filasAtual() ? `pela lista do SAJ de ${formatarDataBrasilia(filasAtual().lista.posicao)}, sem os já assinados; ${r.conclusos} já estavam conclusos nesta planilha` : r.assinados ? `✅ ${r.assinados} assinado(s) desde a planilha` : '', 'text-cyan-700', "unidadeUI.aba='conclusos'; unidadeUI.tipo=''; renderUnidade()")
                 + UNIDADE_CONCLUSOS.map(([, t]) => card(r.tipos[t].total, `Conclusos para ${t.toLowerCase()}`,
                     `${r.tipos[t].mais30} há mais de 30 dias${r.tipos[t].assinados ? ` · ✅ ${r.tipos[t].assinados} assinado(s)` : ''}`,
                     r.tipos[t].mais30 ? 'text-orange-600' : 'text-green-700', `unidadeUI.aba='conclusos'; unidadeUI.tipo='${t}'; renderUnidade()`)).join('');
@@ -3519,7 +3525,7 @@
                                 <option value="">Despacho, decisão e sentença</option>
                                 ${UNIDADE_CONCLUSOS.map(([, t]) => `<option value="${t}" ${unidadeUI.tipo === t ? 'selected' : ''}>Para ${t.toLowerCase()}</option>`).join('')}
                             </select>
-                            <label class="text-sm text-gray-600 flex items-center gap-1"><input type="checkbox" ${unidadeUI.verAssinados ? 'checked' : ''} onchange="unidadeUI.verAssinados=this.checked; renderUnidadeLista()"> mostrar os já assinados</label>` : `
+                            <label class="text-sm text-gray-600 flex items-center gap-1"><input type="checkbox" ${unidadeUI.verAssinados ? 'checked' : ''} onchange="unidadeUI.verAssinados=this.checked; renderUnidadeLista()"> mostrar os já assinados e os que saíram da fila</label>` : `
                             <select onchange="unidadeUI.mov=this.value; renderUnidadeLista()" class="border border-gray-300 rounded px-2 py-1 text-sm max-w-xs">
                                 <option value="">Toda movimentação</option>${opcoes(contar('mov'), unidadeUI.mov)}
                             </select>`}
@@ -3553,7 +3559,7 @@
                     if (unidadeUI.aba === 'conclusos') {
                         if (!i.tipo) return false;
                         if (unidadeUI.tipo && i.tipo !== unidadeUI.tipo) return false;
-                        if (!unidadeUI.verAssinados && unidadeAssinadaDepois(i, porChave)) return false;
+                        if (!unidadeUI.verAssinados && (unidadeAssinadaDepois(i, porChave) || unidadeSaiuDaFila(i))) return false;
                     } else if (unidadeUI.mov && (i.mov || '(sem informação)') !== unidadeUI.mov) return false;
                     if (unidadeUI.classe && (i.classe || '(sem informação)') !== unidadeUI.classe) return false;
                     if (fMin !== null && (i.dias < fMin || i.dias > fMax)) return false;
@@ -3577,8 +3583,8 @@
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-mono font-semibold text-gray-800">${escapeHtml(i.numero)}</span>
-                                    ${i.tipo && !m ? gabBotaoMinutar(i.numero, 'acervo') : ''}
-                                    ${i.tipo ? `<span class="px-2 py-1 rounded text-xs bg-cyan-100 text-cyan-800">Concluso · ${i.tipo}</span>` : ''}
+                                    ${i.tipo && !m && !unidadeSaiuDaFila(i) ? gabBotaoMinutar(i.numero, 'acervo') : ''}
+                                    ${i.tipo ? `<span class="px-2 py-1 rounded text-xs bg-cyan-100 text-cyan-800">${unidadeSaiuDaFila(i) ? 'Já saiu da fila do SAJ' : `Concluso · ${i.tipo}`}</span>` : ''}
                                     ${meta2SemJulgamento(i.chave) ? '<span class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-800 font-medium">⚖️ Meta 2</span>' : ''}
                                     ${faixa ? `<span class="px-2 py-1 rounded text-xs font-medium ${(ACOMP_FAIXA_CORES[faixa] || {}).chip || 'bg-gray-100 text-gray-700'}" title="Na lista de parados da Corregedoria${paradoMinutado(i.chave) ? ' · minuta aguardando assinatura' : ''}">${faixa}</span>` : ''}
                                     ${i.local ? `<span class="px-2 py-1 rounded text-xs bg-orange-100 text-orange-800">${escapeHtml(i.local)}</span>` : ''}
@@ -8324,6 +8330,7 @@
                 if (currentView === 'planocgj') renderPlanoCgj();
                 if (currentView === 'dashboard') renderDashboard();
                 if (currentView === 'gabinete') gabAtualizar();
+                if (currentView === 'filas') renderFilas();
                 if (typeof agendarSnapshotPainel === 'function') agendarSnapshotPainel();
             }, (e) => log('Erro ao ler meta2Listas', e));
         }
@@ -9444,7 +9451,7 @@
         // ==================== FICHA ÚNICA DO PROCESSO ====================
         let fichaCache = { fontes: [], mapa: new Map() };
         function fichaIndice() {
-            const fontes = [minutas, unidadeMapa, gabProcessos, meta2L27, julgados, pedidosBalcao];
+            const fontes = [minutas, unidadeMapa, gabProcessos, meta2L27, julgados, pedidosBalcao, filasSaj];
             if (fontes.some((f, i) => f !== fichaCache.fontes[i])) {
                 const mapa = new Map();
                 const poe = (n, classe) => { const k = normalizarNumeroCNJ(n); if (k.length < 20) return; const a = mapa.get(k); if (!a) mapa.set(k, { chave: k, numero: String(n).trim(), classe: classe || '' }); else if (!a.classe && classe) a.classe = classe; };
@@ -9456,6 +9463,8 @@
                 gabDocs().forEach(p => poe(p.numero, p.classe));
                 Object.values(minutas).forEach(m => { if (m?.numeroProcesso) poe(m.numeroProcesso); });
                 Object.values(pedidosBalcao).forEach(p => { if (p?.numeroProcesso) poe(p.numeroProcesso); });
+                const fl = filasDe(FILAS_SAJ[0]).pop();
+                if (fl) Object.keys(fl.itens).forEach(k => poe(filasNumero(k), fl.classes?.[k]));
                 fichaCache = { fontes, mapa };
             }
             return fichaCache.mapa;
@@ -9478,7 +9487,10 @@
             if (jul && !jul.baixado) listas.push('Julgado a baixar');
             const concluso = e && unidadeConclusoTipo(e.mov) ? unidadeConclusoTipo(e.mov) : '';
             const atendido = !!concluso && mins.some(m => m.status === 'assinada' && (m.data || '') >= e.data);
-            if (concluso) listas.push(atendido ? 'Conclusão já atendida' : `Concluso para ${concluso.toLowerCase()}`);
+            const fs = filasProcesso(chave), saiu = !!fs && !fs.esta;
+            if (fs?.esta) listas.push(`Fila do SAJ${fs.origem ? `: ${fs.origem}` : ''}${fs.data ? `, desde ${formatarDataBrasilia(fs.data)}` : ''}`);
+            else if (concluso) listas.push(atendido || fs?.assinada ? 'Conclusão já atendida' : saiu ? `Saiu da fila do SAJ até ${formatarDataBrasilia(fs.posicao)}` : `Concluso para ${concluso.toLowerCase()}`);
+            if (fs?.data) tempo.push({ d: fs.data, t: `Entrou na fila do SAJ${fs.origem ? ` (${fs.origem})` : ''}` });
             if (balcao.some(p => p.status === 'pendente')) listas.push('Pedido do balcão pendente');
             const dia = iso => { const d = new Date(iso || ''); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); };
             if (e?.data) tempo.push({ d: e.data, t: `e-SAJ: ${e.mov}` });
@@ -9494,7 +9506,7 @@
             const raiz = chave.slice(0, 20), relacionados = raiz.length === 20 ? [...fichaIndice().values()].filter(i => i.chave !== chave && i.chave.startsWith(raiz)) : [];
             const pronta = cards.find(p => mesaServe(p)), fila = cards.find(p => ['fila', 'executando'].includes(p.execStatus));
             const situacao = pronta ? 'Minuta pronta, à espera da sua revisão.' : fila ? (fila.execStatus === 'fila' ? 'Na fila do executor.' : 'O executor está trabalhando neste processo.')
-                : mins.some(m => m.status === 'pendente') ? 'Minuta registrada, à espera de assinatura.' : concluso && !atendido ? `Concluso para ${concluso.toLowerCase()} há ${Math.max(0, diasEntre(e.data, hoje))} dias, sem minuta assinada depois da conclusão.`
+                : mins.some(m => m.status === 'pendente') ? 'Minuta registrada, à espera de assinatura.' : fs?.esta ? `Na fila de conclusos do SAJ${fs.origem ? ` (${fs.origem})` : ''}${fs.data ? ` há ${Math.max(0, diasEntre(fs.data, hoje))} dias` : ''}, sem minuta.` : fs?.assinada ? 'Conclusão já atendida por minuta assinada.' : concluso && !atendido && saiu ? `Já não consta da fila do SAJ na lista de ${formatarDataBrasilia(fs.posicao)}.` : concluso && !atendido ? `Concluso para ${concluso.toLowerCase()} há ${Math.max(0, diasEntre(e.data, hoje))} dias, sem minuta assinada depois da conclusão.`
                 : atendido ? 'Conclusão já atendida por minuta assinada.' : e ? `Fora da fila de conclusos na posição de ${formatarDataBrasilia(unidade.posicao)}.` : 'Não consta do acervo em andamento carregado no sistema.';
             return { ...base, chave, classe: base.classe || e?.classe || '', e, listas, tempo, relacionados, situacao, pronta, obs: obsAcompanhamento[chave] };
         }
@@ -9903,6 +9915,7 @@
         function assinadasEntre(de, ate) { return Object.values(minutas).filter(m => m && m.status === 'assinada' && (m.data || '') > de && m.data <= ate).length; }
         function prevDados() {
             const mapa = new Map(PREV_PONTOS.map(p => [p.d, p]));
+            filasDe(FILAS_SAJ[0]).forEach(l => mapa.set(l.posicao, { d: l.posicao, n: Object.keys(l.itens).length, f: 'filas do SAJ' }));
             planoLancamentos().filter(l => l.data && Number(l.conclusos) > 0 && l.data <= getHojeString()).forEach(l => mapa.set(l.data, { d: l.data, n: Number(l.conclusos), f: 'lançado por você' }));
             const pontos = [...mapa.values()].sort((a, b) => a.d.localeCompare(b.d)), ult = pontos[pontos.length - 1];
             const antes = pontos.filter(p => diasEntre(p.d, ult.d) >= 28);
@@ -9946,7 +9959,7 @@
             Object.values(minutas).forEach(m => { if (m?.status === 'assinada' && m.data > desde && m.data <= getHojeString()) { const q = ehProducaoDoJuiz(m) ? 'Juiz, com o Claude' : (assessores[m.assessorId]?.nome || m.assessorNome || 'Outros'); quem[q] = (quem[q] || 0) + 1; } });
             const tot = Object.values(quem).reduce((a, b) => a + b, 0) || 1, anos = meta2L27.lista ? ['2026', '2027'] : ['2026'];
             const metas = anos.map(a => { const r = getResumoMeta2P(getStatusMeta2P(a), a); return `<div><div style="display:flex;justify-content:space-between"><span>Meta 2 de ${a}, alvo ${r.alvoPct}%</span><strong>${planoNum(r.indicePct).replace('.', ',')}%</strong></div><div class="mbar"><i style="width:${r.indicePct}%"></i><b style="left:${r.alvoPct}%"></b></div><span class="msub">${r.julgadosTotal} julgados de ${r.acervo}; ${r.faltamParaAlvo ? `faltam ${r.faltamParaAlvo}` : 'alvo atingido'}</span></div>`; }).join('');
-            return `<section class="placar"><div class="topo-p"><h2 id="prev-titulo">${x.manchete}</h2><p style="font-size:16px;max-width:720px;margin:0">Último número: ${planoNum(v.ult.n)} conclusos em ${formatarDataBrasilia(v.ult.d)} (${escapeHtml(v.ult.f)}). Desde então foram assinadas ${assinadasEntre(v.ult.d, getHojeString())} minutas.</p></div>
+            return `<section class="placar"><div class="topo-p"><h2 id="prev-titulo">${x.manchete}</h2><p style="font-size:16px;max-width:720px;margin:0">Último número: ${planoNum(v.ult.n)} conclusos em ${formatarDataBrasilia(v.ult.d)} (${escapeHtml(v.ult.f)}). Desde então foram assinadas ${assinadasEntre(v.ult.d, getHojeString())} minutas.${filasAtual() ? ` Na fila do SAJ restam hoje ${planoNum(filasAtual().hoje.restam.length)} processos. <button style="text-decoration:underline" onclick="showView('filas')">Escolher para minutar</button>` : ''}</p></div>
                 <div class="graf"><svg id="prev-svg" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Conclusos até hoje e projeção">${x.svg}</svg><div id="prev-rot">${x.rot}</div></div>
                 <div class="sim"><label>Minutas assinadas por semana: <strong id="prev-r">${v.r}</strong><input id="prev-in-r" type="range" min="50" max="400" value="${v.r}" oninput="prevMuda('ritmo',this.value)"></label>
                 <label>Processos que entram por semana: <strong id="prev-e">${v.e}</strong><input id="prev-in-e" type="range" min="50" max="250" value="${v.e}" oninput="prevMuda('entrada',this.value)"></label>
@@ -9960,11 +9973,37 @@
         }
 
         // ==================== COMPARAÇÃO DAS LISTAS DO SAJ ====================
-        // filasSaj/<id> = { fila, posicao, arquivo, total, itens: { chave: data de entrada na fila } }
-        const FILAS_SAJ = ['Todas as filas', 'Despacho', 'Interlocutória', 'Sentença', 'Distribuição automática', 'Ato inicial', 'Diligências', 'Alimentos', 'Embargos', 'Interdição', 'SISBAJUD', 'Urgente', 'Improbidade'];
+        // filasSaj/<id> = { fila, posicao, arquivo, total, itens: { chave: data de entrada na fila },
+        //   origens: { chave: fila(s) do SAJ }, classes: { chave: classe } }  (origens e classes desde 01/01/2027)
+        const FILAS_SAJ = ['Todas as filas', 'Despacho', 'Interlocutória', 'Sentença', 'Distribuição automática', 'Ato inicial', 'Diligências', 'Alimentos', 'Embargos', 'Interdição', 'SISBAJUD', 'Urgente', 'Improbidade', 'Homologação'];
         let filasSaj = {}, filasImport = null;
-        const filasUI = { fila: '' };
+        const filasUI = { fila: '', origem: '', sit: 'livres', tempo: '', busca: '', sel: new Set() };
         function filasDe(f) { return Object.entries(filasSaj).filter(([, x]) => x?.fila === f && x.itens).map(([id, x]) => ({ id, ...x })).sort((a, b) => a.posicao.localeCompare(b.posicao)); }
+        function filasNumero(k) { return `${k.slice(0, 7)}-${k.slice(7, 9)}.${k.slice(9, 13)}.${k.slice(13, 14)}.${k.slice(14, 16)}.${k.slice(16, 20)}${k.length > 20 ? '/' + k.slice(20).padStart(4, '0') : ''}`; }
+        // nome do arquivo exportado ("decisão 01.xlsx") → fila do SAJ
+        function filasDoNome(nome) {
+            const n = String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            return ([[/^dist|distribuic/, 'Distribuição automática'], [/ato inicial/, 'Ato inicial'], [/despacho/, 'Despacho'], [/decis|interloc/, 'Interlocutória'], [/sentenc/, 'Sentença'], [/diligenc/, 'Diligências'], [/aliment/, 'Alimentos'],
+                [/embargo/, 'Embargos'], [/interdic/, 'Interdição'], [/sisbajud/, 'SISBAJUD'], [/urgente/, 'Urgente'], [/improbidade/, 'Improbidade'], [/homolog/, 'Homologação']].find(([re]) => re.test(n)) || [])[1] || '';
+        }
+        // A última lista com todas as filas é a fila de conclusos para as outras abas (Placar, Acervo da unidade, Plano CGJ,
+        // parados, Meta 2 e ficha), desde que não seja anterior à planilha do e-SAJ. Com as assinadas já descontadas.
+        let filasAtualCache = { fontes: [] };
+        function filasAtual() {
+            const fontes = [filasSaj, minutas, unidade, getHojeString()];
+            if (fontes.some((f, i) => f !== filasAtualCache.fontes[i]) || !filasAtualCache.fontes.length) {
+                const l = filasDe(FILAS_SAJ[0]).pop(), serve = l && l.posicao >= (unidade?.posicao || '');
+                filasAtualCache = { fontes, v: serve ? { lista: l, hoje: filasHoje(l) } : null };
+            }
+            return filasAtualCache.v;
+        }
+        // situação do processo na fila do SAJ, para qualquer aba: null = sem lista que sirva
+        function filasProcesso(chave) {
+            const a = filasAtual();
+            if (!a) return null;
+            const data = a.lista.itens[chave], origem = a.lista.origens?.[chave] || '';
+            return { esta: data !== undefined && !a.hoje.assinadas.has(chave), assinada: a.hoje.assinadas.get(chave) || '', data: data || '', origem, posicao: a.lista.posicao };
+        }
         // 29/12/2026: processo com minuta assinada no sistema depois da última lista sai da fila na hora. Vale o dia em que
         // a minuta foi marcada como assinada (atualizadaEm), que pode ser posterior à data dela; minuta anterior à entrada
         // na fila não conta. É só cálculo: a lista guardada não muda, e desfazer a assinatura devolve o processo à fila.
@@ -9996,9 +10035,9 @@
             r.porSemana = r.dias ? Math.round(r.entrada / r.dias * 7) : 0; r.saidaSemana = r.dias ? Math.round(r.saida / r.dias * 7) : 0;
             return r;
         }
-        function filasMedida() { const l = filasDe(FILAS_SAJ[0]); if (l.length < 2) return null; const r = filasComparar(l[l.length - 2], l[l.length - 1]); return r.dias >= 7 ? r : null; }
+        function filasMedida() { const l = filasDe(FILAS_SAJ[0]); const b = l.pop(), a = b && l.reverse().find(x => diasEntre(x.posicao, b.posicao) >= 7); return a ? filasComparar(a, b) : null; }
         async function filasLer(ev) {
-            const arqs = [...(ev.target.files || [])], itens = {}, erros = [];
+            const arqs = [...(ev.target.files || [])], itens = {}, origens = {}, classes = {}, erros = [];
             ev.target.value = '';
             if (!arqs.length) return;
             const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -10011,13 +10050,15 @@
                         const txt = XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: false, defval: '' }), bru = XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: true, defval: '' });
                         const c = txt.findIndex(l => l.some(x => norm(x) === 'processo') && l.some(x => ['entrada', 'conclusao'].includes(norm(x))));
                         if (c < 0) continue;
-                        const cab = txt[c].map(norm), cP = cab.indexOf('processo'), cE = cab.includes('entrada') ? cab.indexOf('entrada') : cab.indexOf('conclusao');
+                        const cab = txt[c].map(norm), cP = cab.indexOf('processo'), cE = cab.includes('entrada') ? cab.indexOf('entrada') : cab.indexOf('conclusao'), cC = cab.indexOf('classe'), origem = filasDoNome(arq.name);
                         for (let i = c + 1; i < txt.length; i++) {
                             const n = unidadeNumero(txt[i][cP]);
                             if (!n) continue;
                             const k = normalizarNumeroCNJ(n), d = lerDataPlanilha(bru[i][cE], String(txt[i][cE] || '').split(' ')[0]);
                             if (!d) semData++;
                             if (!(k in itens) || d > itens[k]) itens[k] = d;
+                            if (origem && !(origens[k] || '').split(', ').includes(origem)) origens[k] = origens[k] ? `${origens[k]}, ${origem}` : origem;
+                            if (cC >= 0 && txt[i][cC]) classes[k] = String(txt[i][cC]).trim();
                             achou = true;
                         }
                         if (achou) break;
@@ -10028,8 +10069,8 @@
             }
             if (erros.length) showNotification(`Não encontrei as colunas Processo e Entrada em: ${erros.join(', ')}.`, 'error');
             if (!Object.keys(itens).length) return;
-            const nome = norm(arqs[0].name), fila = arqs.length > 1 || nome.includes('conclusos') ? FILAS_SAJ[0] : FILAS_SAJ.slice(1).find(f => nome.includes(norm(f).slice(0, 7))) || 'Despacho';
-            filasImport = { itens, total: Object.keys(itens).length, arquivo: arqs.map(a => a.name).join(', ').slice(0, 200), fila, semData, posicao: new Date(ult || Date.now()).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) };
+            const nome = norm(arqs[0].name), fila = arqs.length > 1 || nome.includes('conclusos') ? FILAS_SAJ[0] : filasDoNome(nome) || 'Despacho';
+            filasImport = { itens, origens, classes, total: Object.keys(itens).length, arquivo: arqs.map(a => a.name).join(', ').slice(0, 200), fila, semData, posicao: new Date(ult || Date.now()).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) };
             renderFilas();
         }
         async function filasGravar() {
@@ -10037,13 +10078,91 @@
             if (!i || !posicao || posicao > getHojeString()) { showNotification('Informe a data em que a lista foi tirada.', 'warning'); return; }
             if (!iniciarGravacao('filas')) return;
             try {
-                const igual = filasDe(fila).find(x => x.posicao === posicao), dado = { fila, posicao, arquivo: i.arquivo, total: i.total, itens: i.itens, enviadoEm: new Date().toISOString(), enviadoPor: currentUser.nome };
-                filasImport = null; filasUI.fila = fila;
+                const igual = filasDe(fila).find(x => x.posicao === posicao), dado = { fila, posicao, arquivo: i.arquivo, total: i.total, itens: i.itens, origens: i.origens, classes: i.classes, enviadoEm: new Date().toISOString(), enviadoPor: currentUser.nome };
+                filasImport = null; filasUI.fila = fila; filasUI.sel.clear();
                 await (igual ? database.ref('filasSaj/' + igual.id).set(dado) : database.ref('filasSaj').push(dado));
                 showNotification('Lista guardada.', 'success');
             } catch (e) { filasImport = i; avisarFalhaGravacao(e, 'Não foi possível guardar a lista'); } finally { encerrarGravacao('filas'); renderFilas(); }
         }
+        // ---------- processos da fila, com seleção para minutar (01/01/2027) ----------
+        const FILAS_SITS = [['livres', 'Livres para minutar'], ['pronta', 'Com minuta pronta, a revisar'], ['assinar', 'À espera de assinatura'], ['fila', 'Na fila do executor'], ['outro', 'Com assessor'], ['midia', 'Depende de ouvir a mídia'], ['', 'Todas as situações']];
+        function filasLinhas(lista, hoje) {
+            const cards = new Map(), idx = fichaIndice();
+            for (const p of gabDocs()) if (!p.exemplo && p.numero && gabCardVivo(p)) { const k = normalizarNumeroCNJ(p.numero); cards.set(k, [...(cards.get(k) || []), p]); }
+            const situa = (k, entrada) => {
+                const outro = resDeOutro(k), ps = cards.get(k) || [];
+                if (outro) return { s: 'outro', t: resDesde(outro).trim() };
+                if (ps.some(p => p.execStatus === 'executando')) return { s: 'fila', t: 'O executor está trabalhando' };
+                if (ps.some(p => p.execStatus === 'fila')) return { s: 'fila', t: 'Na fila do executor' };
+                const pend = minutasDoProcesso(k).find(m => m.status === 'pendente' && (m.data || '') >= (entrada || ''));
+                const pr = ps.find(mesaServe);
+                if (pend || (pr && mesaAprovadaEm(pr))) return { s: 'assinar', t: 'À espera de assinatura', id: pr?.id };
+                if (pr) return { s: 'pronta', t: 'Minuta pronta', id: pr.id };
+                if (ps.some(gabOuvirMidia)) return { s: 'midia', t: 'Depende de ouvir a mídia' };
+                return { s: 'livres', t: '' };
+            };
+            return hoje.restam.map(k => ({ k, numero: idx.get(k)?.numero || filasNumero(k), classe: lista.classes?.[k] || idx.get(k)?.classe || '', origem: lista.origens?.[k] || '', data: lista.itens[k] || '', ...situa(k, lista.itens[k]) }))
+                .sort((x, y) => (x.data || '9').localeCompare(y.data || '9') || x.k.localeCompare(y.k));
+        }
+        let filasVisiveis = [], filasBuscaTimer = null;
+        function filasFiltra(linhas, anterior) {
+            const q = filasUI.busca.trim().toLowerCase(), d = normalizarNumeroCNJ(q), corte = somaDias(getHojeString(), -90);
+            return linhas.filter(i => (!filasUI.sit || i.s === filasUI.sit) && (!filasUI.origem || i.origem.split(', ').includes(filasUI.origem))
+                && (!filasUI.tempo || (filasUI.tempo === '90' ? i.data && i.data < corte : !anterior || (filasUI.tempo === 'antes') === (i.k in anterior.itens && i.data <= anterior.posicao)))
+                && (!q || (d.length >= 3 && i.k.includes(d)) || i.classe.toLowerCase().includes(q)));
+        }
+        function filasSelHTML() {
+            const n = filasUI.sel.size, livres = filasVisiveis.filter(i => i.s === 'livres').length;
+            return `<button class="mb cheio" ${n ? '' : 'disabled style="opacity:.5"'} onclick="filasMinutar()">${n ? `Minutar ${n} ${n === 1 ? 'selecionado' : 'selecionados'}` : 'Minutar selecionados'}</button>
+                ${livres > 10 ? '<button class="mb" onclick="filasMarcarAntigos(10)">Marcar os 10 mais antigos</button>' : ''}${livres > GAB_LIMITE_RODADA ? `<button class="mb" onclick="filasMarcarAntigos(${GAB_LIMITE_RODADA})">Marcar os ${GAB_LIMITE_RODADA} mais antigos</button>` : livres ? `<button class="mb" onclick="filasMarcarAntigos(${livres})">Marcar todos os ${livres}</button>` : ''}
+                ${n ? '<button class="mb" onclick="filasUI.sel.clear();renderFilas()">Limpar a seleção</button>' : ''}`;
+        }
+        function filasMarca(k, sim) { if (sim) filasUI.sel.add(k); else filasUI.sel.delete(k); const b = document.getElementById('filas-sel'); if (b) b.innerHTML = filasSelHTML(); }
+        // os mais antigos da lista filtrada, no lugar da seleção anterior
+        function filasMarcarAntigos(n) { filasUI.sel = new Set(filasVisiveis.filter(i => i.s === 'livres').slice(0, n).map(i => i.k)); renderFilas(); }
+        function filasFiltro(campo, v) { filasUI[campo] = v; filasUI.sel.clear(); renderFilas(); }
+        function filasMinutar() {
+            if (!gabCarregado) { showNotification('A esteira do gabinete ainda está carregando. Tente de novo em instantes.', 'info'); return; }
+            const nums = filasVisiveis.filter(i => filasUI.sel.has(i.k)).map(i => i.numero);
+            if (!nums.length) return;
+            if (!document.getElementById('gab-gaveta')) { const g = document.createElement('div'); g.id = 'gab-gaveta'; document.body.appendChild(g); }
+            gabAbrirLote();
+            Object.assign(gab.lote, { texto: nums.join('\n'), materia: 'auto', origem: 'filas' });
+            gabRenderLote();
+        }
+        function filasListaHTML(b, h, a) {
+            const todas = filasLinhas(b, h), livres = new Set(todas.filter(i => i.s === 'livres').map(i => i.k));
+            const origens = [...new Set(todas.flatMap(i => i.origem ? i.origem.split(', ') : []))].sort((x, y) => FILAS_SAJ.indexOf(x) - FILAS_SAJ.indexOf(y));
+            if (filasUI.origem && !origens.includes(filasUI.origem)) filasUI.origem = '';
+            const linhas = filasVisiveis = filasFiltra(todas, a), vis = new Set(linhas.map(i => i.k)), hoje = getHojeString();
+            // quem foi assinado, entrou na fila do executor ou ficou com outra pessoa deixa a seleção
+            for (const k of [...filasUI.sel]) if (!livres.has(k) || !vis.has(k)) filasUI.sel.delete(k);
+            const conta = s => todas.filter(i => (!s || i.s === s) && (!filasUI.origem || i.origem.split(', ').includes(filasUI.origem))).length;
+            const op = (v, t, atual) => `<option value="${escapeAttr(v)}" ${v === atual ? 'selected' : ''}>${escapeHtml(t)}</option>`;
+            const sel = (id, rot, campo, ops) => `<label class="msub">${rot}<br><select id="${id}" class="mcampo" onchange="filasFiltro('${campo}',this.value)">${ops}</select></label>`;
+            return `<section class="mcartao" id="filas-processos"><h3>Processos na fila</h3>
+                <p class="msub" style="margin:0 0 12px">Marque os processos e clique em Minutar: abre o lote, com os números já preenchidos, para você conferir antes de pôr na fila do executor.</p>
+                <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+                    ${origens.length ? sel('filas-f-origem', 'Fila do SAJ', 'origem', op('', 'Todas', filasUI.origem) + origens.map(o => op(o, `${o} (${todas.filter(i => i.origem.split(', ').includes(o)).length})`, filasUI.origem)).join('')) : ''}
+                    ${sel('filas-f-sit', 'Situação', 'sit', FILAS_SITS.map(([v, t]) => op(v, `${t} (${conta(v)})`, filasUI.sit)).join(''))}
+                    ${sel('filas-f-tempo', 'Entrada na fila', 'tempo', op('', 'Qualquer data', filasUI.tempo) + op('90', 'Há mais de 90 dias', filasUI.tempo) + (a ? op('antes', `Já estava na lista de ${formatarDataBrasilia(a.posicao)}`, filasUI.tempo) + op('depois', 'Entrou ou voltou depois dela', filasUI.tempo) : ''))}
+                    <label class="msub">Número ou classe<br><input id="filas-f-busca" class="mcampo" type="search" value="${escapeAttr(filasUI.busca)}" oninput="filasUI.busca=this.value;clearTimeout(filasBuscaTimer);filasBuscaTimer=setTimeout(()=>filasFiltro('busca',filasUI.busca),250)"></label></div>
+                <div id="filas-sel" style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0">${filasSelHTML()}</div>
+                ${linhas.length ? `<div class="mrol" id="filas-rol" style="max-height:620px;overflow:auto"><table class="mt"><thead><tr><th><span class="sr-only">Marcar</span></th><th>Processo</th><th>Classe</th>${origens.length ? '<th>Fila do SAJ</th>' : ''}<th>Na fila desde</th><th>Situação</th></tr></thead><tbody>${linhas.map(i => `<tr><td><input type="checkbox" id="filas-c-${i.k}" style="width:20px;height:20px" aria-label="Marcar ${escapeAttr(i.numero)}" ${i.s === 'livres' ? '' : 'disabled'} ${filasUI.sel.has(i.k) ? 'checked' : ''} onchange="filasMarca('${i.k}',this.checked)"></td>
+                    <td style="white-space:nowrap"><button style="text-decoration:underline;color:var(--acento)" data-n="${escapeAttr(i.numero)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(i.numero)}</button>${meta2SemJulgamento(i.k) || meta2L27.chaves.has(i.k) ? ' <span class="mtag am">Meta 2</span>' : ''}</td><td>${escapeHtml(i.classe)}</td>${origens.length ? `<td>${escapeHtml(i.origem)}</td>` : ''}
+                    <td style="white-space:nowrap">${i.data ? `${formatarDataBrasilia(i.data)}<br><span class="msub">${Math.max(0, diasEntre(i.data, hoje))} dias</span>` : ''}</td>
+                    <td>${i.id ? `<button style="text-decoration:underline;color:var(--acento)" onclick="mesaAbrir('${escapeAttr(i.id)}')">${i.t}</button>` : i.s === 'outro' ? `${gabBotaoMinutar(i.numero, 'filas')}<br><span class="msub">${escapeHtml(i.t)}</span>` : escapeHtml(i.t)}${ i.s === 'livres' && gabCarregado ? `<button type="button" onclick="gabMinutarNumero('${escapeAttr(i.numero)}', 'filas')" data-gravacao="gab-minutar-${i.k}" class="no-print px-2 py-0.5 rounded text-xs font-medium bg-cyan-700 text-white hover:bg-cyan-800">🤖 Minutar</button>` : ''}</td></tr>`).join('')}</tbody></table></div><p class="msub" style="margin:8px 0 0">${linhas.length} ${linhas.length === 1 ? 'processo' : 'processos'}, dos mais antigos para os mais novos.</p>` : '<p>Nenhum processo com esses filtros.</p>'}</section>`;
+        }
+        // redesenha sem perder a rolagem, o campo em uso e o cursor
         function renderFilas() {
+            const rol = document.getElementById('filas-rol')?.scrollTop || 0, y = window.scrollY, f = document.activeElement, id = f?.closest?.('#filas-view') ? f.id : '', pos = id === 'filas-f-busca' ? f.selectionStart : null;
+            filasDesenha();
+            const r = document.getElementById('filas-rol'), n = id && document.getElementById(id);
+            if (r) r.scrollTop = rol;
+            if (n) { n.focus({ preventScroll: true }); if (pos !== null) try { n.setSelectionRange(pos, pos); } catch (e) { /* tipo sem seleção */ } }
+            window.scrollTo(0, y);
+        }
+        function filasDesenha() {
             const v = document.getElementById('filas-view');
             if (!v) return;
             v.classList.remove('hidden');
@@ -10051,23 +10170,22 @@
             const com = FILAS_SAJ.filter(f => filasDe(f).length);
             if (!com.includes(filasUI.fila)) filasUI.fila = com.slice().sort((a, b) => filasDe(b).length - filasDe(a).length)[0] || '';
             const l = filasDe(filasUI.fila), i = filasImport, a = l[l.length - 2], b = l[l.length - 1], r = a && b ? filasComparar(a, b) : null;
-            const h = b ? filasHoje(b) : null, naFila = ks => ks.filter(k => !h.assinadas.has(k)), abertos = new Set([...v.querySelectorAll('details[open]')].map(d => d.dataset.rol));
-            const rol = (t, ks, ex, data = k => b.itens[k] || a?.itens[k]) => `<details class="mcartao" data-rol="${t}" ${abertos.has(t) ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;min-height:28px">${t}: ${ks.length}</summary><p class="msub">${ex}</p><div class="mrol" style="max-height:320px;overflow:auto"><table class="mt"><tbody>${ks.slice(0, 200).map(k => { const f = fichaIndice().get(k); const n = f?.numero || k; return `<tr><td><button style="text-decoration:underline;color:var(--acento)" data-n="${escapeAttr(n)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(n)}</button></td><td>${escapeHtml(f?.classe || '')}</td><td class="n">${data(k) ? formatarDataBrasilia(data(k)) : ''}</td></tr>`; }).join('')}</tbody></table>${ks.length > 200 ? `<p class="msub">Mostrando 200 de ${ks.length}.</p>` : ''}</div></details>`;
-            const antigos = ks => naFila(ks).sort((x, y) => (b.itens[x] || '').localeCompare(b.itens[y] || ''));
+            const h = b ? filasHoje(b) : null, abertos = new Set([...v.querySelectorAll('details[open]')].map(d => d.dataset.rol));
+            const rol = (t, ks, ex, data = k => b.itens[k] || a?.itens[k]) => `<details class="mcartao" data-rol="${t}" ${abertos.has(t) ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;min-height:28px">${t}: ${ks.length}</summary><p class="msub">${ex}</p><div class="mrol" style="max-height:320px;overflow:auto"><table class="mt"><tbody>${ks.slice(0, 200).map(k => { const f = fichaIndice().get(k); const n = f?.numero || filasNumero(k); return `<tr><td><button style="text-decoration:underline;color:var(--acento)" data-n="${escapeAttr(n)}" onclick="fichaAbrir(this.dataset.n)">${escapeHtml(n)}</button></td><td>${escapeHtml(f?.classe || '')}</td><td class="n">${data(k) ? formatarDataBrasilia(data(k)) : ''}</td></tr>`; }).join('')}</tbody></table>${ks.length > 200 ? `<p class="msub">Mostrando 200 de ${ks.length}.</p>` : ''}</div></details>`;
             const rolAss = h ? rol('Assinadas depois da última lista', [...h.assinadas.keys()].sort((x, y) => h.assinadas.get(y).localeCompare(h.assinadas.get(x))), 'Com o dia em que a minuta foi marcada como assinada.', k => h.assinadas.get(k)) : '';
             const barra = (t, n, cor) => `<div style="display:grid;grid-template-columns:minmax(150px,1fr) 2fr 56px;gap:10px;align-items:center;margin:8px 0"><span>${t}</span><div style="background:var(--linha);height:22px"><div style="height:100%;background:${cor};width:${Math.min(100, n / Math.max(a.total, b.total) * 100)}%"></div></div><strong style="text-align:right">${n}</strong></div>`;
             v.innerHTML = `<div style="display:flex;flex-direction:column;gap:16px;color:var(--tinta)"><section class="mcartao"><h3>Enviar lista do SAJ</h3><p class="msub" style="margin:0 0 10px">Exporte a fila no SAJ e envie aqui. Para medir a entrada de toda a unidade, selecione os arquivos de todas as filas de uma vez.</p>
                 <input id="filas-arq" type="file" multiple accept=".xlsx,.xls" onchange="filasLer(event)" aria-label="Arquivos da fila">
                 ${i ? `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:14px"><span><strong>${i.total}</strong> processos lidos${i.semData ? `, ${i.semData} sem data de entrada` : ''}</span><label class="msub">Fila<br><select id="filas-qual" class="mcampo" onchange="filasImport.fila=this.value">${FILAS_SAJ.map(f => `<option ${f === i.fila ? 'selected' : ''}>${f}</option>`).join('')}</select></label><label class="msub">Tirada em<br><input id="filas-pos" type="date" class="mcampo" onchange="filasImport.posicao=this.value" value="${i.posicao}" max="${getHojeString()}"></label><button class="mb cheio" data-gravacao="filas" onclick="filasGravar()">Guardar</button><button class="mb" onclick="filasImport=null;renderFilas()">Descartar</button></div>` : ''}</section>
-                ${com.length ? `<label class="msub">Fila <select id="filas-ver" class="mcampo" onchange="filasUI.fila=this.value;renderFilas()">${com.map(f => `<option ${f === filasUI.fila ? 'selected' : ''}>${f}</option>`).join('')}</select></label>` : '<p>Nenhuma lista guardada ainda.</p>'}
+                ${com.length ? `<label class="msub">Fila <select id="filas-ver" class="mcampo" onchange="filasFiltro('fila',this.value)">${com.map(f => `<option ${f === filasUI.fila ? 'selected' : ''}>${f}</option>`).join('')}</select></label>` : '<p>Nenhuma lista guardada ainda.</p>'}
                 ${h ? `<section class="mcartao" id="filas-hoje"><h3>${escapeHtml(b.fila)}, hoje: ${h.restam.length} ${h.restam.length === 1 ? 'processo' : 'processos'}</h3>
                     <p style="margin:0">Dos ${Object.keys(b.itens).length} da lista de ${formatarDataBrasilia(b.posicao)}, ${h.assinadas.size === 1 ? '<strong>1</strong> já teve' : `<strong>${h.assinadas.size}</strong> já tiveram`} a minuta assinada no sistema. ${h.mais90} dos que restam ${h.mais90 === 1 ? 'entrou' : 'entraram'} na fila há mais de 90 dias.</p>
-                    <p class="msub" style="margin:6px 0 0">O número baixa sozinho quando você marca a minuta como assinada. Quem entrou na fila depois da lista só aparece quando você enviar a próxima.</p></section>` : ''}
+                    <p class="msub" style="margin:6px 0 0">O número baixa sozinho quando você marca a minuta como assinada. Quem entrou na fila depois da lista só aparece quando você enviar a próxima.</p></section>${filasListaHTML(b, h, a)}` : ''}
                 ${r ? `<section class="mcartao"><h3>Comparação das listas: ${a.total} em ${formatarDataBrasilia(a.posicao)}, ${b.total} em ${formatarDataBrasilia(b.posicao)}</h3>
                     ${barra('Ficaram na fila', r.ficou.length, 'var(--tinta)')}${barra('Entraram e continuam', r.entrou.length + r.voltou.length, '#ff4a1c')}${barra('Saíram com minuta assinada', r.saiuCom.length, 'var(--acento)')}${barra('Saíram sem minuta no sistema', r.saiuSem.length, '#8a9aa0')}${r.passou.length ? barra('Entraram e já saíram', r.passou.length, '#ffb7a3') : ''}
                     <p style="margin:12px 0 0">Entrada ${a.fila === FILAS_SAJ[0] ? 'medida' : 'mínima desta fila'}: <strong>${r.porSemana} por semana</strong>.</p>
                     <p class="msub" style="margin:6px 0 0">${a.fila === FILAS_SAJ[0] ? 'Inclui os que entraram e saíram entre as duas listas, reconhecidos pela minuta assinada. Quem saiu sem minuta nesse intervalo não aparece.' : 'Quem entrou e saiu entre as duas listas não aparece, e um processo pode ter só mudado de fila. Por isso, esta medida não alimenta a previsão.'}</p></section>
-                    <div class="duas">${rol('Saíram sem minuta no sistema', r.saiuSem, 'Confira: ato lançado fora do sistema, mudança de fila ou ato do Cartório.')}${rol('Ainda na fila, desde a lista anterior', antigos(r.ficou), 'Dos mais antigos para os mais novos, sem os já assinados.')}${rol('Ainda na fila, entraram depois da lista anterior', antigos([...r.entrou, ...r.voltou]), `Sem os já assinados. ${naFila(r.voltou).length} já estavam na lista anterior, saíram e voltaram.`)}${rolAss}</div>` : l.length ? `<p class="mcartao">Há só uma lista de “${escapeHtml(filasUI.fila)}” (${l[0].total} processos em ${formatarDataBrasilia(l[0].posicao)}). A comparação aparece quando você enviar a próxima.</p><div class="duas">${rol('Ainda na fila', antigos(Object.keys(b.itens)), 'Dos mais antigos para os mais novos, sem os já assinados.')}${rolAss}</div>` : ''}</div>`;
+                    <div class="duas">${rol('Saíram sem minuta no sistema', r.saiuSem, 'Confira: ato lançado fora do sistema, mudança de fila ou ato do Cartório.')}${rolAss}</div>` : l.length ? `<p class="mcartao">Há só uma lista de “${escapeHtml(filasUI.fila)}” (${l[0].total} processos em ${formatarDataBrasilia(l[0].posicao)}). A comparação aparece quando você enviar a próxima.</p><div class="duas">${rolAss}</div>` : ''}</div>`;
         }
 
         // ==================== RASCUNHO DO RELATÓRIO À CGJ ====================
@@ -11218,17 +11336,19 @@
             const it180 = (typeof getStatusMeta180 === 'function' ? getStatusMeta180() : []).find(i => i.chave === chave);
             const itM2 = [...PROCESSOS_META2, ...meta2L27.itens, ...meta2L27.fora].find(i => i.chave === chave);
             const itU = (typeof unidadeMapa !== 'undefined') ? unidadeMapa.get(chave) : null;
-            const rot = { parados: 'lista de processos parados', meta2: 'lista da Meta 2', meta2fora: 'lista de cumprimentos e incidentes antigos da aba Meta 2', plano: 'aba Plano CGJ', acervo: 'fila de conclusos da aba Acervo da unidade' }[origem] || 'sistema';
+            const rot = { parados: 'lista de processos parados', meta2: 'lista da Meta 2', meta2fora: 'lista de cumprimentos e incidentes antigos da aba Meta 2', plano: 'aba Plano CGJ', acervo: 'fila de conclusos da aba Acervo da unidade', filas: 'tela Filas do SAJ' }[origem] || 'sistema';
             const partes = [`Pedido pelo juiz a partir da ${rot}.`];
             if (it180 && it180.status === 'cumprido') {
                 const a = it180.minutaRef;
                 partes.push(a ? `Já não está parado: há ${a.tipoMinuta || 'minuta'} assinada no sistema (minuta de ${formatarDataBrasilia(a.data)}). Veja se esse ato já consta dos autos e não o repita.` : 'Já não está parado: foi movimentado depois da lista da Corregedoria.');
             } else if (it180) partes.push(`Parado há ${diasParadoMeta180(it180.ultimaMov)} dias (última movimentação em ${formatarDataBrasilia(it180.ultimaMov)}; local: ${it180.local || 'não informado'}).`);
             if (itU) partes.push(`No e-SAJ (posição de ${formatarDataBrasilia(unidade.posicao)}): ${itU.mov || 'sem movimentação'}${itU.data ? ' em ' + formatarDataBrasilia(itU.data) : ''}.`);
+            const fs = filasProcesso(chave);
+            if (fs?.esta) partes.push(`Na fila de conclusos do SAJ${fs.origem ? ` (${fs.origem})` : ''}${fs.data ? ` desde ${formatarDataBrasilia(fs.data)}` : ''}.`);
             if (meta2SemJulgamento(chave)) partes.push('Processo da Meta 2 do CNJ ainda sem julgamento.');
             else if (meta2L27.chaves.has(chave)) partes.push('Processo da Meta 2 do CNJ de 2027 ainda sem julgamento.');
             if (it180 && it180.status !== 'cumprido' && it180.local === 'Cartório') partes.push('Na lista da Corregedoria ele está no Cartório: veja se há ato do gabinete a praticar antes de minutar.');
-            return { classe: (it180 && it180.classe) || (itM2 && itM2.classe) || (itU && itU.classe) || '', notas: partes.join(' ') };
+            return { classe: (it180 && it180.classe) || (itM2 && itM2.classe) || (itU && itU.classe) || filasAtual()?.lista.classes?.[chave] || '', notas: partes.join(' ') };
         }
         function gabBotaoMinutar(numero, origem) {
             if (!gabTemEsteira() || !gabCarregado) return '';
@@ -11284,9 +11404,10 @@
         // a situação do botão (na fila, executando) muda com a esteira: redesenha a lista aberta
         let gabRedesenhoListas = null;
         function gabRedesenharListas() {
-            if (!['meta180', 'meta2', 'planocgj', 'unidade'].includes(currentView)) return;
+            if (!['meta180', 'meta2', 'planocgj', 'unidade', 'filas'].includes(currentView)) return;
             clearTimeout(gabRedesenhoListas);
             gabRedesenhoListas = setTimeout(() => {
+                if (currentView === 'filas') { renderFilas(); return; } // ela mesma guarda o foco e a rolagem
                 const foco = document.activeElement;
                 if (foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName)) return; // não atrapalha quem digita
                 if (currentView === 'meta180') renderListaMeta180();
@@ -12410,7 +12531,7 @@
                             <ul id="gab-lote-previa" class="mt-2 space-y-0.5 max-h-48 overflow-y-auto"></ul></div>
                         <div class="grid grid-cols-2 gap-3">
                             <div><label for="gab-lote-especie" class="block text-sm font-medium text-gray-700 mb-1">Tipo de ato (para todos)</label><select id="gab-lote-especie" class="${entrada}" onchange="gabLoteCampo('especie', this.value)">${Object.entries(GAB_ESPECIES).map(([k, v]) => `<option value="${k}" ${l.especie === k ? 'selected' : ''}>${escapeHtml(v.rotulo)}</option>`).join('')}</select></div>
-                            <div><label for="gab-lote-materia" class="block text-sm font-medium text-gray-700 mb-1">Matéria (bibliotecário)</label><select id="gab-lote-materia" class="${entrada}" onchange="gabLoteCampo('materia', this.value)">${Object.entries(GAB_MATERIAS_ROTULO).map(([k, v]) => `<option value="${k}" ${l.materia === k ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}</select></div>
+                            <div><label for="gab-lote-materia" class="block text-sm font-medium text-gray-700 mb-1">Matéria (bibliotecário)</label><select id="gab-lote-materia" class="${entrada}" onchange="gabLoteCampo('materia', this.value)"><option value="auto" ${l.materia === 'auto' ? 'selected' : ''}>Pela classe de cada processo</option>${Object.entries(GAB_MATERIAS_ROTULO).map(([k, v]) => `<option value="${k}" ${l.materia === k ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}</select></div>
                         </div>
                         <div class="flex flex-wrap gap-4">
                             <div><span class="block text-sm font-medium text-gray-700 mb-1">Esforço</span>${seg('esforco', [1, 2, 3, 4, 5].map(n => [n, String(n)]))}</div>
@@ -12448,6 +12569,11 @@
             try {
                 for (const item of validos) {
                     const p = { ...base, numero: item.numero };
+                    if (l.origem || l.materia === 'auto') {
+                        const ctx = gabContextoNumero(item.numero, l.origem || 'sistema');
+                        Object.assign(p, { classe: ctx.classe || p.classe || '', meta2: base.meta2 || CHAVES_META2_A_JULGAR.has(normalizarNumeroCNJ(item.numero)), notas: [ctx.notas, base.notas].filter(Boolean).join('\n') });
+                        if (l.materia === 'auto') p.materia = gabMateriaPelaClasse(p.classe);
+                    }
                     const pedido = item.reanalise ? gabPedidoReanalise(p, loteId) : gabPedidoExec(p, loteId);
                     try {
                         // reserva na hora de gravar: quem foi pego por outra pessoa depois da prévia fica de fora
@@ -12475,6 +12601,7 @@
             }
             if (ultimoErro && ok + comOutro.length < validos.length) { avisarFalhaGravacao(ultimoErro, `${ok} de ${validos.length} processos adicionados`); gabLeLote(); return; }
             gabFechar();
+            if (l.origem === 'filas') { filasUI.sel.clear(); gabRedesenharListas(); }
             if (comOutro.length) window.alert(`Ficaram de fora do lote, porque outra pessoa acabou de pegar:\n\n${comOutro.join('\n')}`);
             if (ok) showNotification(`${gabPlural(ok, 'processo adicionado', 'processos adicionados')}${l.executar ? ' à fila de execução' : ''}${l.executar && l.agora ? (ativou ? ' · executor ativado' : ' · já havia um pedido ao executor') : ''}.`, 'success');
         }
@@ -12608,8 +12735,8 @@
             const sentPlano = sentencas.filter(m => (m.data || '') >= PLANO_INICIO).length;
             const sentAnterior = sentencas.filter(m => (m.data || '') >= PLANO_ANTERIOR_INICIO).length;
             // estimativa pela planilha do e-SAJ (aba Acervo da unidade), já sem os assinados depois dela
-            if (planoCacheConc.min !== minutas || planoCacheConc.esaj !== unidadeMapa) {
-                planoCacheConc = { min: minutas, esaj: unidadeMapa, n: unidadeCarregado ? unidadeResumo([...unidadeMapa.values()], unidadeMinutasPorChave()).conclusos : null };
+            if (planoCacheConc.min !== minutas || planoCacheConc.esaj !== unidadeMapa || planoCacheConc.filas !== filasSaj) {
+                planoCacheConc = { min: minutas, esaj: unidadeMapa, filas: filasSaj, n: filasAtual() ? filasAtual().hoje.restam.length : unidadeCarregado ? unidadeResumo([...unidadeMapa.values()], unidadeMinutasPorChave()).conclusos : null };
             }
             const conclusosSistema = planoCacheConc.n;
             return { m2Anterior, sentAnterior, conclusosSistema, itens, par, gab: grupo('gabinete'), cart: grupo('cartorio'), sem: grupo('semLocal'), risco, impulsionar,
@@ -12729,7 +12856,7 @@
                 return planoCard(titulo, planoNum(a.valor), `${fonte(a)}${b !== undefined ? ` · base ${b}` : ''} · ${sub}`, b ? planoBarra(b - a.valor > 0 ? b - a.valor : 0, b, cor) : ''); };
 
             const cards = [
-                planoCard('Conclusos', planoNum(conc.valor), `${fonte(conc)} · base ${PLANO_BASE.conclusos} · próxima meta: até ${metaConc.alvo} em ${planoFmtData(metaConc.ate)}${r.conclusosSistema !== null ? ` · estimativa do sistema (planilha do e-SAJ, sem os já assinados): ${planoNum(r.conclusosSistema)}` : ''}`,
+                planoCard('Conclusos', planoNum(conc.valor), `${fonte(conc)} · base ${PLANO_BASE.conclusos} · próxima meta: até ${metaConc.alvo} em ${planoFmtData(metaConc.ate)}${r.conclusosSistema !== null ? ` · estimativa do sistema (${filasAtual() ? `lista do SAJ de ${formatarDataBrasilia(filasAtual().lista.posicao)}` : 'planilha do e-SAJ'}, sem os já assinados): ${planoNum(r.conclusosSistema)}` : ''}`,
                     planoBarra(Math.max(0, PLANO_BASE.conclusos - conc.valor), PLANO_BASE.conclusos - alvoFinal, 'bg-indigo-600')),
                 planoCard('Parados há 120 dias ou mais', `${r.pendentes120} <span class="text-sm font-normal text-gray-500">pendentes nas listas do sistema</span>`,
                     `Gabinete ${r.gab.total - r.gab.resolvidos} · Cartório ${r.cart.total - r.cart.resolvidos} · sem localização ${r.sem.total - r.sem.resolvidos} · base da DIC ${PLANO_BASE.paralisados120} · meta: zero até 31/01/2027`, planoBarra(r.par.length - r.pendentes120, r.par.length, 'bg-cyan-600')),
@@ -13774,10 +13901,14 @@
                 });
 
                 // Listas da fila de conclusos tiradas do SAJ (aba Filas do SAJ)
-                if (currentUser?.isJuiz) database.ref('filasSaj').on('value', (snapshot) => {
+                database.ref('filasSaj').on('value', (snapshot) => {
                     filasSaj = snapshot.val() || {};
                     if (currentView === 'filas') renderFilas();
                     if (currentView === 'dashboard') renderDashboard();
+                    if (currentView === 'unidade') renderUnidade();
+                    if (currentView === 'meta180') renderMeta180();
+                    if (currentView === 'meta2') renderMeta2Painel();
+                    if (currentView === 'planocgj') renderPlanoCgj();
                 }, (error) => log('Erro ao ler filasSaj', error));
 
                 // Listener dos contadores manuais das metas do magistrado

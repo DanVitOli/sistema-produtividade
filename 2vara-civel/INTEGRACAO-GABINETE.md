@@ -267,7 +267,9 @@ acontecem dentro do sistema.
 ### `filasSaj/<id>` (Filas do SAJ, 26/12/2026)
 
 - Listas da fila de conclusos exportadas do SAJ e enviadas pelo juiz: `{fila, posicao, arquivo, total, itens: {<chave>: "AAAA-MM-DD" de entrada}, enviadoEm, enviadoPor}`. A mesma fila na mesma data substitui a anterior.
-- Só a fila "Todas as filas" alimenta a previsão do Placar.
+- Desde 01/01/2027, também `origens: {<chave>: "Despacho"}` (fila do SAJ, pelo nome do arquivo; mais de uma separada por vírgula) e `classes: {<chave>: classe}`. Listas antigas não têm esses campos.
+- A tela lista os processos e permite marcar os livres para minutar: abre o "Lote de processos" com os números preenchidos e a matéria pela classe. Quem está com outra pessoa (`emTrabalho/`), na fila do executor ou com minuta pronta não pode ser marcado.
+- Só a fila "Todas as filas" alimenta as outras abas (`filasAtual()` e `filasProcesso(chave)`): Placar, Acervo da unidade, Plano CGJ, parados, Meta 2 e ficha. Vale a última, se não for anterior à planilha do e-SAJ, com as assinadas descontadas na hora. Por isso todos os usuários leem `filasSaj/`; a tela continua só do juiz.
 
 ### O que deixou de existir
 
